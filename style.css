@@ -4,6 +4,10 @@
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 body {
     background: #0b1018;
     color: #e8edf5;
@@ -11,14 +15,136 @@ body {
     min-height: 100vh;
 }
 
+/* AUTHENTICATION */
+
+.auth-screen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background:
+        radial-gradient(ellipse at 20% 20%, rgba(36,126,229,.18), transparent 45%),
+        radial-gradient(ellipse at 80% 80%, rgba(32,201,151,.08), transparent 45%),
+        #080e18;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 430px;
+    padding: 42px 35px;
+    text-align: center;
+    background: #111a27;
+    border: 1px solid #26364b;
+    border-radius: 18px;
+    box-shadow: 0 25px 80px rgba(0,0,0,.4);
+}
+
+.auth-logo {
+    width: 58px;
+    height: 58px;
+    margin: 0 auto 18px;
+    display: grid;
+    place-items: center;
+    border-radius: 15px;
+    background: #247ee5;
+    font-size: 32px;
+    font-weight: bold;
+}
+
+.auth-card h1 {
+    font-size: 25px;
+    letter-spacing: 1px;
+}
+
+.auth-card h1 span {
+    color: #3997ff;
+}
+
+.auth-subtitle {
+    margin-top: 9px;
+    color: #8292a9;
+    font-size: 12px;
+    letter-spacing: 2px;
+}
+
+.auth-divider {
+    height: 1px;
+    background: #263244;
+    margin: 30px 0;
+}
+
+.auth-card h2 {
+    font-size: 22px;
+    margin-bottom: 12px;
+}
+
+.auth-description {
+    color: #9aa9bd;
+    font-size: 13px;
+    line-height: 1.6;
+    margin-bottom: 25px;
+}
+
+.google-button {
+    width: 100%;
+    min-height: 50px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    background: #f5f7fa;
+    color: #202b3a;
+    border: 0;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: .2s;
+}
+
+.google-button:hover {
+    background: #dce8f7;
+    transform: translateY(-1px);
+}
+
+.google-button:disabled {
+    opacity: .6;
+    cursor: wait;
+    transform: none;
+}
+
+.google-letter {
+    font-size: 21px;
+    font-weight: bold;
+    color: #4285f4;
+}
+
+.auth-message {
+    min-height: 35px;
+    margin-top: 18px;
+    color: #8292a9;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.auth-footer {
+    color: #607087;
+    font-size: 10px;
+    margin-top: 25px;
+}
+
+/* HEADER */
+
 .topbar {
-    height: 70px;
+    min-height: 70px;
     background: #111a27;
     border-bottom: 1px solid #263244;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 28px;
+    gap: 15px;
 }
 
 .brand {
@@ -30,7 +156,9 @@ body {
     letter-spacing: 1px;
 }
 
-.brand b { color: #3997ff; }
+.brand b {
+    color: #3997ff;
+}
 
 .brand-icon {
     width: 36px;
@@ -57,10 +185,28 @@ body {
     margin-right: 7px;
 }
 
-.top-right {
-    color: #718198;
+.user-area {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #9aa9bd;
     font-size: 12px;
 }
+
+.logout-button {
+    background: #172334;
+    border: 1px solid #2a394d;
+    color: #dce5f2;
+    padding: 8px 13px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.logout-button:hover {
+    background: #26364b;
+}
+
+/* MAIN LAYOUT */
 
 .layout {
     display: flex;
@@ -109,9 +255,20 @@ body {
     gap: 5px;
 }
 
-.coin-name { font-weight: bold; font-size: 13px; }
-.coin-symbol { color: #8191a7; font-size: 11px; }
-.coin-price { font-size: 12px; color: #aab8ca; }
+.coin-name {
+    font-weight: bold;
+    font-size: 13px;
+}
+
+.coin-symbol {
+    color: #8191a7;
+    font-size: 11px;
+}
+
+.coin-price {
+    font-size: 12px;
+    color: #aab8ca;
+}
 
 .sidebar-note {
     border-top: 1px solid #263244;
@@ -135,12 +292,37 @@ body {
     margin-bottom: 25px;
 }
 
-.asset-name { font-size: 23px; font-weight: bold; }
-.asset-symbol { color: #8392a8; font-size: 12px; margin-top: 7px; }
-.price-block { text-align: right; }
-.current-price { font-size: 26px; font-weight: bold; }
-.price-change { font-size: 13px; margin-top: 6px; color: #20c997; }
-.price-change.negative { color: #f06c76; }
+.asset-name {
+    font-size: 23px;
+    font-weight: bold;
+}
+
+.asset-symbol {
+    color: #8392a8;
+    font-size: 12px;
+    margin-top: 7px;
+}
+
+.price-block {
+    text-align: right;
+}
+
+.current-price {
+    font-size: 26px;
+    font-weight: bold;
+}
+
+.price-change {
+    font-size: 13px;
+    margin-top: 6px;
+    color: #20c997;
+}
+
+.price-change.negative {
+    color: #f06c76;
+}
+
+/* TOOLBARS */
 
 .toolbar {
     display: flex;
@@ -151,7 +333,11 @@ body {
     flex-wrap: wrap;
 }
 
-.timeframes { display: flex; gap: 5px; flex-wrap: wrap; }
+.timeframes {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+}
 
 .timeframes button,
 .indicator-button,
@@ -172,8 +358,14 @@ body {
     border-color: #247ee5;
 }
 
-.indicator-button { color: #d6e3f3; }
-.indicator-button span { color: #5ca9ff; margin-left: 5px; }
+.indicator-button {
+    color: #d6e3f3;
+}
+
+.indicator-button span {
+    color: #5ca9ff;
+    margin-left: 5px;
+}
 
 .drawing-toolbar {
     display: flex;
@@ -218,6 +410,8 @@ body {
     font-size: 11px;
 }
 
+/* CHART */
+
 .chart-panel {
     background: #101925;
     border: 1px solid #26364b;
@@ -248,6 +442,8 @@ body {
     font-size: 12px;
 }
 
+/* MARKET INFO */
+
 .market-info {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -270,7 +466,9 @@ body {
     margin-bottom: 10px;
 }
 
-.info-card strong { font-size: 15px; }
+.info-card strong {
+    font-size: 15px;
+}
 
 footer {
     display: flex;
@@ -281,19 +479,66 @@ footer {
     gap: 10px;
 }
 
+/* RESPONSIVE */
+
 @media (max-width: 850px) {
-    .sidebar { width: 160px; padding: 18px 8px; }
-    .main { padding: 14px; }
-    #chart { height: 420px; }
-    .market-info { grid-template-columns: repeat(2, 1fr); }
+    .sidebar {
+        width: 160px;
+        padding: 18px 8px;
+    }
+
+    .main {
+        padding: 14px;
+    }
+
+    #chart {
+        height: 420px;
+    }
+
+    .market-info {
+        grid-template-columns: repeat(2, 1fr);
+    }
 }
 
 @media (max-width: 520px) {
-    .sidebar { width: 115px; }
-    .coin-price, .market-status { display: none; }
-    .topbar { padding: 0 14px; }
-    .brand { font-size: 15px; }
-    .asset-name { font-size: 18px; }
-    .current-price { font-size: 19px; }
-    footer { flex-direction: column; }
+    .sidebar {
+        width: 115px;
+    }
+
+    .coin-price,
+    .market-status {
+        display: none;
+    }
+
+    .topbar {
+        padding: 0 14px;
+    }
+
+    .brand {
+        font-size: 15px;
+    }
+
+    .user-area {
+        gap: 5px;
+    }
+
+    #userEmail {
+        display: none;
+    }
+
+    .asset-name {
+        font-size: 18px;
+    }
+
+    .current-price {
+        font-size: 19px;
+    }
+
+    footer {
+        flex-direction: column;
+    }
+
+    .auth-card {
+        padding: 32px 22px;
+    }
 }
