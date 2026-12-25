@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RITEIL TRADING V3.1</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <span class="brand-icon">R</span>
+        <span>RITEIL <b>TRADING</b></span>
+    </div>
+    <div class="market-status"><span class="status-dot"></span> MARKET DATA</div>
+    <div class="top-right">V3.1</div>
+</header>
+
+<div class="layout">
+    <aside class="sidebar">
+        <h3>MARKETS</h3>
+        <div id="coinList"></div>
+        <div class="sidebar-note"><span class="status-dot"></span> Educational market data</div>
+    </aside>
+
+    <main class="main">
+        <section class="asset-header">
+            <div>
+                <div class="asset-name" id="assetName">Bitcoin / USDT</div>
+                <div class="asset-symbol" id="assetSymbol">BTCUSDT</div>
+            </div>
+            <div class="price-block">
+                <div id="currentPrice" class="current-price">Loading...</div>
+                <div id="priceChange" class="price-change">--</div>
+            </div>
+        </section>
+
+        <section class="toolbar">
+            <div class="timeframes">
+                <button data-interval="1m">1m</button>
+                <button data-interval="5m">5m</button>
+                <button data-interval="15m" class="active">15m</button>
+                <button data-interval="1h">1H</button>
+                <button data-interval="4h">4H</button>
+                <button data-interval="1d">1D</button>
+            </div>
+            <button id="smaButton" class="indicator-button">SMA 20 <span id="smaState">OFF</span></button>
+        </section>
+
+        <section class="drawing-toolbar">
+            <span class="tool-label">DRAWING</span>
+            <button class="tool-button active" data-tool="cursor">Cursor</button>
+            <button class="tool-button" data-tool="trend">Trend line</button>
+            <button class="tool-button" data-tool="horizontal">Horizontal</button>
+            <button class="tool-button" data-tool="vertical">Vertical</button>
+            <button class="tool-button" data-tool="rectangle">Rectangle</button>
+            <button id="undoButton" class="tool-button">Undo</button>
+            <button id="clearButton" class="tool-button danger">Clear</button>
+        </section>
+
+        <div id="drawingHint" class="drawing-hint">Выбери инструмент рисования.</div>
+
+        <section class="chart-panel">
+            <div class="chart-title">
+                <span>PRICE CHART</span>
+                <span id="chartStatus">Connecting...</span>
+            </div>
+            <div id="chart"></div>
+            <div id="chartError" class="chart-error"></div>
+        </section>
+
+        <section class="market-info">
+            <div class="info-card"><span>OPEN</span><strong id="openPrice">--</strong></div>
+            <div class="info-card"><span>HIGH</span><strong id="highPrice">--</strong></div>
+            <div class="info-card"><span>LOW</span><strong id="lowPrice">--</strong></div>
+            <div class="info-card"><span>VOLUME</span><strong id="volume">--</strong></div>
+        </section>
+
+        <footer>
+            RITEIL TRADING © 2026
+            <span>Educational charting project · Not trading advice</span>
+        </footer>
+    </main>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
