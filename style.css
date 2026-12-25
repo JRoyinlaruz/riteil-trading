@@ -1,1094 +1,1764 @@
 
-/* =====================================================
+/* =========================================================
    RITEIL TRADING V8.0
    MARKET INTELLIGENCE TERMINAL
-   ===================================================== */
-
-:root {
-    --bg: #080d16;
-    --surface: #101927;
-    --surface2: #152133;
-    --surface3: #1b2a3e;
-    --border: #26364b;
-    --text: #e8eef7;
-    --muted: #899bb2;
-    --accent: #3987ff;
-    --accent-hover: #2674eb;
-    --green: #20c997;
-    --red: #ff647c;
-    --radius: 12px;
-    --sidebar-width: 225px;
-}
-
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
-
-body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: Inter, Arial, sans-serif;
-    min-height: 100vh;
-    font-size: 14px;
-}
-
-button,
-input,
-select {
-    font: inherit;
-}
-
-button {
-    cursor: pointer;
-    color: inherit;
-}
-
-button:disabled {
-    opacity: .5;
-    cursor: not-allowed;
-}
-
-.auth-screen {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background:
-        radial-gradient(ellipse at 50% 35%, #17345b 0%, transparent 48%),
-        var(--bg);
-}
-
-.auth-card {
-    width: 100%;
-    max-width: 390px;
-    padding: 42px 32px;
-    text-align: center;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    box-shadow: 0 25px 80px #0008;
-}
-
-.brand-logo,
-.brand-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(135deg, #438eff, #1651b7);
-    color: white;
-    font-weight: 900;
-}
-
-.brand-logo {
-    width: 65px;
-    height: 65px;
-    margin: 0 auto 20px;
-    border-radius: 17px;
-    font-size: 35px;
-}
-
-.auth-card h1 {
-    font-size: 29px;
-    letter-spacing: 5px;
-}
-
-.auth-card > p {
-    margin: 10px 0 30px;
-    color: var(--muted);
-}
-
-.google-button {
-    width: 100%;
-    min-height: 48px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface2);
-    font-weight: 600;
-}
-
-.google-button:hover {
-    background: var(--surface3);
-}
-
-.google-button span {
-    margin-right: 10px;
-    font-weight: 900;
-    color: #4285f4;
-}
-
-.auth-message {
-    min-height: 24px;
-    margin-top: 15px;
-    color: var(--red);
-    font-size: 12px;
-}
-
-.auth-card small {
-    color: var(--muted);
-}
-
-/* TOPBAR */
-
-.topbar {
-    height: 68px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    padding: 0 24px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    z-index: 20;
-}
-
-.topbar-brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 225px;
-}
-
-.brand-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    font-size: 22px;
-}
-
-.topbar-brand strong {
-    display: block;
-    letter-spacing: 2px;
-    font-size: 16px;
-}
-
-.topbar-brand small {
-    display: block;
-    margin-top: 3px;
-    color: var(--muted);
-    font-size: 9px;
-    letter-spacing: 1px;
-}
-
-.topbar-center {
-    color: var(--muted);
-    font-size: 12px;
-}
-
-.connection-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-right: 7px;
-    border-radius: 50%;
-    background: var(--green);
-}
-
-.topbar-user {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    color: var(--muted);
-}
-
-.topbar-user button {
-    padding: 8px 13px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--surface2);
-}
-
-/* MAIN LAYOUT */
-
-.main-layout {
-    display: flex;
-    min-height: calc(100vh - 68px);
-}
-
-.sidebar {
-    width: var(--sidebar-width);
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    padding: 22px 13px;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-}
-
-.sidebar-label {
-    padding: 17px 11px 9px;
-    color: #61748d;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1.3px;
-}
-
-.nav-item {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 12px 13px;
-    margin: 3px 0;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-    text-align: left;
-    transition: .2s;
-}
-
-.nav-item > span:first-child {
-    width: 20px;
-    text-align: center;
-    font-size: 17px;
-}
-
-.nav-item:hover {
-    background: var(--surface2);
-    color: var(--text);
-}
-
-.nav-item.active {
-    background: #1b3455;
-    border-color: #294d7b;
-    color: #70aaff;
-}
-
-.nav-badge {
-    margin-left: auto;
-    padding: 3px 6px;
-    border-radius: 4px;
-    background: #153c37;
-    color: var(--green);
-    font-size: 9px;
-}
-
-.sidebar-bottom {
-    margin-top: auto;
-    padding: 15px 10px 5px;
-    color: var(--muted);
-    font-size: 11px;
-}
-
-.sidebar-bottom small {
-    display: block;
-    margin-top: 12px;
-    color: #52647b;
-    letter-spacing: 1px;
-}
-
-/* CONTENT */
-
-.content {
-    flex: 1;
-    min-width: 0;
-    padding: 28px;
-    overflow: hidden;
-}
-
-.page {
-    display: none;
-    animation: fadeIn .2s ease;
-}
-
-.page.active {
-    display: block;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-.page-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    margin-bottom: 25px;
-}
-
-.page-heading h1 {
-    font-size: 25px;
-    font-weight: 700;
-}
-
-.page-heading p {
-    margin-top: 7px;
-    color: var(--muted);
-    font-size: 13px;
-}
-
-.live-label {
-    color: var(--green);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .7px;
-}
-
-/* PANELS */
-
-.panel {
-    min-width: 0;
-    margin-bottom: 20px;
-    padding: 20px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-}
-
-.panel h2 {
-    font-size: 16px;
-}
-
-.panel h3 {
-    margin-bottom: 17px;
-    font-size: 14px;
-}
-
-.panel-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    margin-bottom: 20px;
-}
-
-.panel-heading p {
-    margin-top: 5px;
-    color: var(--muted);
-    font-size: 12px;
-}
-
-.secondary-button {
-    padding: 9px 13px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--surface2);
-    color: var(--text);
-}
-
-.secondary-button:hover {
-    border-color: var(--accent);
-}
-
-/* STAT CARDS */
-
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 15px;
-    margin-bottom: 22px;
-}
-
-.stat-card {
-    min-width: 0;
-    padding: 19px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-}
-
-.stat-card span {
-    display: block;
-    color: var(--muted);
-    font-size: 12px;
-}
-
-.stat-card strong {
-    display: block;
-    margin: 13px 0 8px;
-    font-size: 21px;
-    overflow-wrap: anywhere;
-}
-
-.stat-card small {
-    color: var(--muted);
-}
-
-.positive {
-    color: var(--green) !important;
-}
-
-.negative {
-    color: var(--red) !important;
-}
-
-.muted {
-    margin-top: 12px;
-    color: var(--muted);
-    line-height: 1.7;
-}
-
-/* TABLES */
-
-.table-wrap {
-    width: 100%;
-    overflow-x: auto;
-}
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-    white-space: nowrap;
-}
-
-th {
-    padding: 12px;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-}
-
-td {
-    padding: 14px 12px;
-    border-bottom: 1px solid #1d2a3b;
-    font-size: 12px;
-}
-
-tbody tr:hover {
-    background: var(--surface2);
-}
-
-tbody tr:last-child td {
-    border-bottom: 0;
-}
-
-/* CHART PAGE */
-
-.chart-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 260px;
-    gap: 18px;
-    padding: 16px;
-}
-
-.chart-main {
-    margin: 0;
-    padding: 10px;
-    border: 0;
-    background: transparent;
-}
-
-.asset-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 12px 8px 20px;
-}
-
-.asset-header h2 {
-    font-size: 20px;
-}
-
-.asset-header > div:first-child span {
-    display: block;
-    margin-top: 5px;
-    color: var(--muted);
-    font-size: 11px;
-}
-
-.asset-price {
-    text-align: right;
-}
-
-.asset-price strong {
-    display: block;
-    font-size: 22px;
-}
-
-.asset-price span {
-    display: block;
-    margin-top: 5px;
-    color: var(--muted);
-}
-
-.chart-toolbar,
-.drawing-toolbar,
-.chart-indicators {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    padding: 9px 5px;
-    border-top: 1px solid var(--border);
-}
-
-.timeframe,
-.drawing-tool,
-.indicator-button,
-.drawing-toolbar > button:not(.drawing-tool) {
-    padding: 7px 10px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: var(--surface2);
-    color: var(--muted);
-    font-size: 11px;
-}
-
-.timeframe:hover,
-.drawing-tool:hover,
-.indicator-button:hover,
-.drawing-toolbar > button:hover {
-    color: var(--text);
-    border-color: var(--border);
-}
-
-.timeframe.active,
-.drawing-tool.active,
-.indicator-button.active {
-    background: #1d3d65;
-    border-color: #35659c;
-    color: #8dbbff;
-}
-
-.chart-container {
-    width: 100%;
-    height: 440px;
-    min-height: 300px;
-    margin-top: 10px;
-    overflow: hidden;
-}
-
-.chart-status,
-.drawing-hint {
-    padding: 8px;
-    color: var(--muted);
-    font-size: 11px;
-}
-
-.chart-error {
-    color: var(--red);
-    font-size: 12px;
-}
-
-.chart-sidebar {
-    min-width: 0;
-}
-
-.search-input {
-    width: 100%;
-    padding: 10px;
-    margin-bottom: 12px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    outline: none;
-    background: var(--bg);
-    color: var(--text);
-}
-
-.search-input:focus,
-.chat-form input:focus {
-    border-color: var(--accent);
-}
-
-.coin-list {
-    max-height: 350px;
-    overflow-y: auto;
-}
-
-.coin-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 8px;
-    border-bottom: 1px solid var(--border);
-    cursor: pointer;
-}
-
-.coin-item:hover,
-.coin-item.active {
-    background: var(--surface2);
-}
-
-.coin-item strong {
-    font-size: 12px;
-}
-
-.coin-item small {
-    display: block;
-    margin-top: 4px;
-    color: var(--muted);
-    font-size: 10px;
-}
-
-.coin-item .coin-price {
-    text-align: right;
-}
-
-.info-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--border);
-    font-size: 12px;
-}
-
-.info-row:last-child {
-    border-bottom: 0;
-}
-
-.info-row span {
-    color: var(--muted);
-}
-
-.info-row strong {
-    overflow-wrap: anywhere;
-}
-
-/* ORDER BOOK AND TRADES */
-
-.grid-two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-}
-
-.order-book,
-.recent-trades {
-    max-height: 320px;
-    overflow-y: auto;
-}
-
-.order-row,
-.trade-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    padding: 9px 5px;
-    border-bottom: 1px solid var(--border);
-    font-size: 11px;
-}
-
-.order-row span:last-child,
-.trade-row span:last-child {
-    text-align: right;
-}
-
-.indicator-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 12px;
-}
-
-.indicator-card {
-    padding: 15px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface2);
-}
-
-.indicator-card span {
-    display: block;
-    color: var(--muted);
-    font-size: 11px;
-}
-
-.indicator-card strong {
-    display: block;
-    margin-top: 10px;
-    font-size: 18px;
-}
-
-/* ACTIVITY */
-
-.activity-list {
-    color: var(--muted);
-    font-size: 12px;
-}
-
-.activity-item {
-    display: flex;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--border);
-}
-
-/* COMMUNITY CHAT */
-
-.chat-layout {
-    display: flex;
-    flex-direction: column;
-    min-height: 600px;
-    padding: 0;
-    overflow: hidden;
-}
-
-.chat-topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 19px 22px;
-    background: var(--surface2);
-    border-bottom: 1px solid var(--border);
-}
-
-.chat-topbar strong {
-    display: block;
-    font-size: 14px;
-}
-
-.chat-topbar small {
-    display: block;
-    margin-top: 5px;
-    color: var(--muted);
-    font-size: 11px;
-}
+   SUPABASE + BINANCE + COMMUNITY CHAT
+   READ-ONLY MARKET ANALYTICS
+   ========================================================= */
+
+"use strict";
+
+/* =========================================================
+   1. CONFIGURATION
+   ========================================================= */
+
+const SUPABASE_URL = "https://avnbuowbqnezslwercvo.supabase.co";
 
-#chatConnectionStatus {
-    color: var(--green);
-    font-size: 11px;
-}
+const SUPABASE_PUBLISHABLE_KEY =
+    "sb_publishable_bCy1Ze8u_PjeaYabAUvRPQ_zvT1v-YP";
 
-.chat-messages {
-    flex: 1;
-    min-height: 390px;
-    max-height: 560px;
-    padding: 20px;
-    overflow-y: auto;
-}
+const BINANCE_API = "https://data-api.binance.vision/api/v3";
+const BINANCE_WS = "wss://stream.binance.com:9443/stream?streams=";
 
-.chat-placeholder {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    min-height: 350px;
-    text-align: center;
-}
+const supabase = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+);
 
-.chat-placeholder h3 {
-    margin-bottom: 10px;
-}
+const $ = id => document.getElementById(id);
 
-.chat-placeholder p {
-    color: var(--muted);
-}
+const coins = [
+    { symbol: "BTCUSDT", name: "Bitcoin" },
+    { symbol: "ETHUSDT", name: "Ethereum" },
+    { symbol: "BNBUSDT", name: "BNB" },
+    { symbol: "SOLUSDT", name: "Solana" },
+    { symbol: "XRPUSDT", name: "XRP" },
+    { symbol: "ADAUSDT", name: "Cardano" },
+    { symbol: "DOGEUSDT", name: "Dogecoin" },
+    { symbol: "TRXUSDT", name: "TRON" },
+    { symbol: "AVAXUSDT", name: "Avalanche" },
+    { symbol: "LINKUSDT", name: "Chainlink" },
+    { symbol: "DOTUSDT", name: "Polkadot" },
+    { symbol: "LTCUSDT", name: "Litecoin" },
+    { symbol: "BCHUSDT", name: "Bitcoin Cash" },
+    { symbol: "ATOMUSDT", name: "Cosmos" },
+    { symbol: "NEARUSDT", name: "NEAR Protocol" },
+    { symbol: "ETCUSDT", name: "Ethereum Classic" }
+];
 
-.chat-message {
-    max-width: 80%;
-    margin-bottom: 17px;
-    padding: 12px 15px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface2);
-    overflow-wrap: anywhere;
-}
+const timeframes = ["1m", "5m", "15m", "1h", "4h", "1d"];
 
-.chat-message.own {
-    margin-left: auto;
-    background: #18365a;
-    border-color: #285184;
-}
+let currentUser = null;
+let currentSymbol = "BTCUSDT";
+let currentTimeframe = "1m";
 
-.chat-message-header {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 8px;
-}
+let marketData = {};
+let candleData = [];
+let currentSettings = {};
+let currentDrawings = {};
 
-.chat-message-header strong {
-    color: #8dbbff;
-    font-size: 12px;
-}
+let chart = null;
+let candleSeries = null;
+let volumeSeries = null;
 
-.chat-message-header time {
-    color: var(--muted);
-    font-size: 10px;
-}
+let smaSeries = null;
+let emaSeries = null;
+let bbUpperSeries = null;
+let bbMiddleSeries = null;
+let bbLowerSeries = null;
 
-.chat-message p {
-    color: var(--text);
-    font-size: 13px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
+let socket = null;
+let socketReconnectTimer = null;
+let marketRefreshTimer = null;
 
-.chat-notice {
-    padding: 0 20px;
-    color: var(--red);
-    font-size: 12px;
-}
+let chatChannel = null;
+let chatSending = false;
 
-.chat-form {
-    display: flex;
-    gap: 10px;
-    padding: 17px 20px;
-    border-top: 1px solid var(--border);
-}
+let enabledIndicators = {
+    sma: false,
+    ema: false,
+    bb: false,
+    volume: true
+};
 
-.chat-form input {
-    flex: 1;
-    min-width: 0;
-    padding: 13px 15px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    outline: none;
-    background: var(--bg);
-    color: var(--text);
-}
+let openingApplication = false;
+let applicationStarted = false;
 
-.chat-form button {
-    padding: 0 23px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--accent);
-    color: white;
-    font-weight: 600;
-}
+let saveTimer = null;
+let chartReady = false;
 
-.chat-form button:hover {
-    background: var(--accent-hover);
-}
 
-.chat-rules {
-    display: block;
-    padding: 0 20px 15px;
-    color: var(--muted);
-    font-size: 10px;
-}
+/* =========================================================
+   2. GENERAL HELPERS
+   ========================================================= */
 
-/* PROFILE AND SETTINGS */
-
-.settings-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    padding: 12px 0;
-}
+function formatPrice(value) {
+    const number = Number(value);
 
-.settings-row label {
-    color: var(--muted);
-}
+    if (!Number.isFinite(number)) return "--";
 
-.settings-row select {
-    padding: 9px 12px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--surface2);
-    color: var(--text);
+    return number.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: number < 1 ? 6 : 2
+    });
 }
 
-#saveStatus {
-    display: inline-block;
-    margin-top: 15px;
-    color: var(--green);
-    font-size: 12px;
-}
+function formatCompact(value) {
+    const number = Number(value);
 
-/* LIGHT THEME */
-
-body[data-theme="light"] {
-    --bg: #eef2f7;
-    --surface: #ffffff;
-    --surface2: #f1f5fa;
-    --surface3: #e5ebf3;
-    --border: #d6deea;
-    --text: #1a2637;
-    --muted: #65758a;
-}
+    if (!Number.isFinite(number)) return "--";
 
-body[data-theme="midnight"] {
-    --bg: #050914;
-    --surface: #0b1220;
-    --surface2: #101c2d;
-    --surface3: #17263a;
-    --border: #1d3049;
+    return new Intl.NumberFormat("en-US", {
+        notation: "compact",
+        maximumFractionDigits: 2
+    }).format(number);
 }
 
-/* SCROLLBARS */
+function formatPercent(value) {
+    const number = Number(value);
 
-::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
-}
+    if (!Number.isFinite(number)) return "--";
 
-::-webkit-scrollbar-track {
-    background: var(--bg);
+    return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
 }
 
-::-webkit-scrollbar-thumb {
-    background: #34465d;
-    border-radius: 10px;
+function setText(id, value) {
+    const element = $(id);
+    if (element) element.textContent = value;
 }
-
-/* RESPONSIVE */
-
-@media (max-width: 1100px) {
-    .stats-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 
-    .chart-layout {
-        grid-template-columns: 1fr;
-    }
+function setClassByChange(element, value) {
+    if (!element) return;
 
-    .chart-sidebar {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 15px;
-    }
+    element.classList.remove("positive", "negative");
 
-    .chart-sidebar .panel {
-        margin-bottom: 0;
+    if (Number(value) > 0) {
+        element.classList.add("positive");
+    } else if (Number(value) < 0) {
+        element.classList.add("negative");
     }
 }
 
-@media (max-width: 760px) {
-    .topbar {
-        height: 60px;
-        padding: 0 13px;
+function showMessage(id, message, isError = false) {
+    const element = $(id);
+    if (!element) return;
+
+    element.textContent = message;
+    element.style.color = isError ? "var(--red)" : "var(--green)";
+}
+
+function safeNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+}
+
+function getUserDisplayName() {
+    return (
+        currentUser?.user_metadata?.full_name ||
+        currentUser?.user_metadata?.name ||
+        currentUser?.email?.split("@")[0] ||
+        "RITEIL User"
+    );
+}
+
+
+/* =========================================================
+   3. AUTHENTICATION
+   ========================================================= */
+
+async function loginWithGoogle() {
+    const button = $("googleLoginButton");
+
+    if (button) {
+        button.disabled = true;
+        button.textContent = "Connecting...";
     }
 
-    .topbar-brand {
-        min-width: auto;
-    }
+    try {
+        const { error } = await supabase.auth.signInWithOAuth({
+            provider: "google",
+            options: {
+                redirectTo: window.location.origin +
+                    window.location.pathname
+            }
+        });
 
-    .topbar-brand small,
-    .topbar-center {
-        display: none;
-    }
+        if (error) throw error;
 
-    .topbar-user {
-        gap: 8px;
-        font-size: 11px;
-    }
+    } catch (error) {
+        console.error("Google login:", error);
+        showMessage("authMessage", error.message, true);
 
-    .topbar-user button {
-        padding: 7px 9px;
-    }
-
-    .main-layout {
-        display: block;
-    }
-
-    .sidebar {
-        width: 100%;
-        padding: 8px;
-        flex-direction: row;
-        overflow-x: auto;
-        border-right: 0;
-        border-bottom: 1px solid var(--border);
-    }
-
-    .sidebar-label,
-    .sidebar-bottom {
-        display: none;
-    }
-
-    .nav-item {
-        flex: 0 0 auto;
-        width: auto;
-        margin: 0 3px;
-        padding: 10px;
-        font-size: 11px;
-    }
-
-    .nav-item > span:first-child {
-        display: none;
-    }
-
-    .content {
-        padding: 17px 12px;
-    }
-
-    .page-heading h1 {
-        font-size: 21px;
-    }
-
-    .stats-grid {
-        gap: 9px;
-    }
-
-    .stat-card {
-        padding: 13px;
-    }
-
-    .stat-card strong {
-        font-size: 17px;
-    }
-
-    .chart-layout {
-        padding: 8px;
-    }
-
-    .chart-sidebar {
-        grid-template-columns: 1fr;
-    }
-
-    .chart-container {
-        height: 340px;
-    }
-
-    .asset-header h2 {
-        font-size: 16px;
-    }
-
-    .asset-price strong {
-        font-size: 17px;
-    }
-
-    .grid-two {
-        grid-template-columns: 1fr;
-        gap: 0;
-    }
-
-    .indicator-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .chat-layout {
-        min-height: 540px;
-    }
-
-    .chat-messages {
-        min-height: 350px;
-    }
-
-    .chat-message {
-        max-width: 95%;
-    }
-
-    .chat-form {
-        padding: 12px;
-    }
-
-    .chat-form button {
-        padding: 0 15px;
+        if (button) {
+            button.disabled = false;
+            button.innerHTML = "<span>G</span> Continue with Google";
+        }
     }
 }
 
-@media (max-width: 400px) {
-    .nav-item {
-        font-size: 10px;
-        padding: 9px 7px;
-    }
+async function logout() {
+    try {
+        await stopChat();
+        stopMarketSocket();
 
-    .stats-grid {
-        grid-template-columns: 1fr 1fr;
-    }
+        const { error } = await supabase.auth.signOut();
 
-    .page-heading {
-        align-items: flex-start;
-    }
+        if (error) throw error;
 
-    .live-label {
-        font-size: 8px;
+        currentUser = null;
+        applicationStarted = false;
+
+        location.reload();
+
+    } catch (error) {
+        console.error("Logout error:", error);
+        alert("Logout error: " + error.message);
     }
 }
+
+async function checkExistingSession() {
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error) {
+        console.error("Session error:", error);
+        return;
+    }
+
+    if (data.session?.user) {
+        await openApplication(data.session.user);
+    } else {
+        showAuthScreen();
+    }
+}
+
+function showAuthScreen() {
+    $("authScreen").style.display = "flex";
+    $("appShell").style.display = "none";
+}
+
+async function openApplication(user) {
+    if (openingApplication || applicationStarted) return;
+
+    openingApplication = true;
+
+    try {
+        currentUser = user;
+
+        $("authScreen").style.display = "none";
+        $("appShell").style.display = "block";
+
+        setText("userEmail", user.email || "User");
+        setText("profileEmail", user.email || "User");
+
+        await loadCloudData();
+
+        applySavedTheme();
+
+        initializeNavigation();
+        initializeChart();
+
+        await loadMarket();
+        await loadWatchlist();
+        await loadChat();
+
+        startMarketSocket();
+        startMarketRefresh();
+
+        applicationStarted = true;
+
+    } catch (error) {
+        console.error("Application startup:", error);
+        showAuthScreen();
+        showMessage("authMessage", error.message, true);
+
+    } finally {
+        openingApplication = false;
+    }
+}
+
+
+/* =========================================================
+   4. CLOUD DATA
+   ========================================================= */
+
+async function loadCloudData() {
+    if (!currentUser) return;
+
+    const { data, error } = await supabase
+        .from("user_data")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+    if (error) {
+        console.error("Cloud load:", error);
+        return;
+    }
+
+    if (data) {
+        currentSettings = data.settings || {};
+        currentDrawings = data.drawings || {};
+    } else {
+        currentSettings = {
+            watchlist: ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+            theme: "dark"
+        };
+
+        currentDrawings = {};
+    }
+
+    enabledIndicators = {
+        sma: currentSettings.sma ?? false,
+        ema: currentSettings.ema ?? false,
+        bb: currentSettings.bb ?? false,
+        volume: currentSettings.volume ?? true
+    };
+}
+
+function saveCloudData() {
+    if (!currentUser) return;
+
+    clearTimeout(saveTimer);
+
+    saveTimer = setTimeout(async () => {
+        const settingsSnapshot = {
+            ...currentSettings,
+            watchlist: currentSettings.watchlist || [],
+            theme: currentSettings.theme || "dark",
+            sma: enabledIndicators.sma,
+            ema: enabledIndicators.ema,
+            bb: enabledIndicators.bb,
+            volume: enabledIndicators.volume
+        };
+
+        const drawingsSnapshot = structuredClone(currentDrawings);
+
+        const { error } = await supabase
+            .from("user_data")
+            .upsert({
+                user_id: currentUser.id,
+                settings: settingsSnapshot,
+                drawings: drawingsSnapshot,
+                updated_at: new Date().toISOString()
+            });
+
+        if (error) {
+            console.error("Cloud save:", error);
+            setText("saveStatus", "Cloud save error");
+        } else {
+            setText("saveStatus", "Cloud sync completed");
+        }
+    }, 900);
+}
+
+
+/* =========================================================
+   5. NAVIGATION
+   ========================================================= */
+
+function initializeNavigation() {
+    document.querySelectorAll(".nav-item").forEach(button => {
+        button.addEventListener("click", () => {
+            openPage(button.dataset.page);
+        });
+    });
+
+    document.querySelectorAll("[data-goto]").forEach(button => {
+        button.addEventListener("click", () => {
+            openPage(button.dataset.goto);
+        });
+    });
+
+    $("themeSelect")?.addEventListener("change", event => {
+        currentSettings.theme = event.target.value;
+        applySavedTheme();
+        saveCloudData();
+    });
+
+    $("marketSearch")?.addEventListener("input", event => {
+        renderCoinList(event.target.value);
+    });
+
+    $("refreshScanner")?.addEventListener("click", loadMarket);
+
+    $("logoutButton")?.addEventListener("click", logout);
+}
+
+function openPage(pageName) {
+    document.querySelectorAll(".page").forEach(page => {
+        page.classList.remove("active");
+    });
+
+    document.querySelectorAll(".nav-item").forEach(button => {
+        button.classList.toggle(
+            "active",
+            button.dataset.page === pageName
+        );
+    });
+
+    const target = $("page-" + pageName);
+
+    if (target) {
+        target.classList.add("active");
+    }
+
+    if (pageName === "charts") {
+        setTimeout(() => {
+            resizeChart();
+            loadChart();
+        }, 100);
+    }
+
+    if (pageName === "chat") {
+        scrollChatToBottom();
+    }
+}
+
+function applySavedTheme() {
+    const theme = currentSettings.theme || "dark";
+
+    document.body.dataset.theme = theme;
+
+    if ($("themeSelect")) {
+        $("themeSelect").value = theme;
+    }
+
+    if (chart) {
+        chart.applyOptions({
+            layout: {
+                background: {
+                    color: theme === "light" ? "#ffffff" : "#101927"
+                },
+                textColor: theme === "light" ? "#1a2637" : "#c5d1df"
+            }
+        });
+    }
+}
+
+
+/* =========================================================
+   6. MARKET DATA
+   ========================================================= */
+
+async function apiRequest(endpoint) {
+    const response = await fetch(BINANCE_API + endpoint);
+
+    if (!response.ok) {
+        throw new Error("Binance API error: " + response.status);
+    }
+
+    return response.json();
+}
+
+async function loadMarket() {
+    try {
+        setText("connectionStatus", "Loading market...");
+
+        const data = await apiRequest("/ticker/24hr");
+
+        marketData = {};
+
+        data.forEach(item => {
+            marketData[item.symbol] = item;
+        });
+
+        renderDashboard();
+        renderScanner();
+        renderCoinList($("marketSearch")?.value || "");
+        renderWatchlist();
+
+        setText("connectionStatus", "Market data connected");
+
+    } catch (error) {
+        console.error("Market loading:", error);
+        setText("connectionStatus", "Market data unavailable");
+    }
+}
+
+function startMarketRefresh() {
+    clearInterval(marketRefreshTimer);
+
+    marketRefreshTimer = setInterval(() => {
+        loadMarket();
+    }, 60000);
+}
+
+function renderDashboard() {
+    const quickCoins = [
+        ["BTCUSDT", "dashBTC", "dashBTCChange"],
+        ["ETHUSDT", "dashETH", "dashETHChange"],
+        ["BNBUSDT", "dashBNB", "dashBNBChange"],
+        ["SOLUSDT", "dashSOL", "dashSOLChange"]
+    ];
+
+    quickCoins.forEach(([symbol, priceId, changeId]) => {
+        const item = marketData[symbol];
+        if (!item) return;
+
+        setText(priceId, "$" + formatPrice(item.lastPrice));
+
+        const change = $(changeId);
+        if (change) {
+            change.textContent = formatPercent(item.priceChangePercent);
+            setClassByChange(change, item.priceChangePercent);
+        }
+    });
+
+    const tbody = $("dashboardMarkets");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    coins.slice(0, 10).forEach(coin => {
+        const item = marketData[coin.symbol];
+        if (!item) return;
+
+        const row = document.createElement("tr");
+
+        addCell(row, coin.name + " (" + coin.symbol + ")");
+        addCell(row, "$" + formatPrice(item.lastPrice));
+
+        const changeCell = addCell(
+            row,
+            formatPercent(item.priceChangePercent)
+        );
+
+        setClassByChange(changeCell, item.priceChangePercent);
+
+        addCell(row, formatCompact(item.quoteVolume));
+
+        tbody.appendChild(row);
+    });
+
+    renderDashboardActivity();
+}
+
+function renderDashboardActivity() {
+    const container = $("dashboardActivity");
+    if (!container) return;
+
+    const selected = coins
+        .map(coin => ({
+            coin,
+            item: marketData[coin.symbol]
+        }))
+        .filter(entry => entry.item)
+        .sort((a, b) =>
+            Math.abs(Number(b.item.priceChangePercent)) -
+            Math.abs(Number(a.item.priceChangePercent))
+        )
+        .slice(0, 5);
+
+    container.replaceChildren();
+
+    selected.forEach(({ coin, item }) => {
+        const row = document.createElement("div");
+        row.className = "activity-item";
+
+        const left = document.createElement("span");
+        left.textContent = coin.name;
+
+        const right = document.createElement("strong");
+        right.textContent = formatPercent(item.priceChangePercent);
+        setClassByChange(right, item.priceChangePercent);
+
+        row.append(left, right);
+        container.appendChild(row);
+    });
+}
+
+function renderScanner() {
+    const tbody = $("scannerTable");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    coins.forEach(coin => {
+        const item = marketData[coin.symbol];
+        if (!item) return;
+
+        const row = document.createElement("tr");
+
+        addCell(row, coin.symbol);
+        addCell(row, "$" + formatPrice(item.lastPrice));
+
+        const change = addCell(
+            row,
+            formatPercent(item.priceChangePercent)
+        );
+
+        setClassByChange(change, item.priceChangePercent);
+
+        addCell(row, "$" + formatPrice(item.highPrice));
+        addCell(row, "$" + formatPrice(item.lowPrice));
+        addCell(row, formatCompact(item.quoteVolume));
+
+        tbody.appendChild(row);
+    });
+}
+
+function addCell(row, value) {
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.appendChild(cell);
+    return cell;
+}
+
+
+/* =========================================================
+   7. COIN LIST
+   ========================================================= */
+
+function renderCoinList(search = "") {
+    const container = $("coinList");
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const filtered = coins.filter(coin =>
+        coin.symbol.toLowerCase().includes(search.toLowerCase()) ||
+        coin.name.toLowerCase().includes(search.toLowerCase())
+    );
+
+    filtered.forEach(coin => {
+        const item = marketData[coin.symbol];
+
+        const row = document.createElement("div");
+        row.className = "coin-item";
+
+        if (coin.symbol === currentSymbol) {
+            row.classList.add("active");
+        }
+
+        const left = document.createElement("div");
+
+        const name = document.createElement("strong");
+        name.textContent = coin.symbol;
+
+        const description = document.createElement("small");
+        description.textContent = coin.name;
+
+        left.append(name, description);
+
+        const right = document.createElement("div");
+        right.className = "coin-price";
+
+        const price = document.createElement("strong");
+        price.textContent = item
+            ? "$" + formatPrice(item.lastPrice)
+            : "--";
+
+        const change = document.createElement("small");
+        change.textContent = item
+            ? formatPercent(item.priceChangePercent)
+            : "--";
+
+        if (item) setClassByChange(change, item.priceChangePercent);
+
+        right.append(price, change);
+        row.append(left, right);
+
+        row.addEventListener("click", () => {
+            selectCoin(coin.symbol);
+        });
+
+        container.appendChild(row);
+    });
+}
+
+async function selectCoin(symbol) {
+    if (!coins.some(coin => coin.symbol === symbol)) return;
+
+    currentSymbol = symbol;
+
+    renderCoinList($("marketSearch")?.value || "");
+
+    const coin = coins.find(item => item.symbol === symbol);
+
+    setText("assetName", coin.name);
+    setText("assetSymbol", symbol);
+
+    await loadChart();
+    await loadOrderBook();
+    await loadRecentTrades();
+}
+
+
+/* =========================================================
+   8. CHART INITIALIZATION
+   ========================================================= */
+
+function initializeChart() {
+    if (chart) return;
+
+    const container = $("chart");
+    if (!container || !window.LightweightCharts) {
+        setText("chartError", "Chart library not loaded.");
+        return;
+    }
+
+    chart = LightweightCharts.createChart(container, {
+        width: Math.max(container.clientWidth, 300),
+        height: 440,
+
+        layout: {
+            background: {
+                color: "#101927"
+            },
+            textColor: "#c5d1df"
+        },
+
+        grid: {
+            vertLines: { color: "#1d2a3b" },
+            horzLines: { color: "#1d2a3b" }
+        },
+
+        rightPriceScale: {
+            borderColor: "#26364b"
+        },
+
+        timeScale: {
+            borderColor: "#26364b",
+            timeVisible: true,
+            secondsVisible: false
+        },
+
+        crosshair: {
+            mode: LightweightCharts.CrosshairMode.Normal
+        },
+
+        handleScroll: true,
+        handleScale: true
+    });
+
+    candleSeries = chart.addCandlestickSeries({
+        upColor: "#20c997",
+        downColor: "#ff647c",
+        borderUpColor: "#20c997",
+        borderDownColor: "#ff647c",
+        wickUpColor: "#20c997",
+        wickDownColor: "#ff647c"
+    });
+
+    volumeSeries = chart.addHistogramSeries({
+        priceFormat: {
+            type: "volume"
+        },
+        priceScaleId: ""
+    });
+
+    volumeSeries.priceScale().applyOptions({
+        scaleMargins: {
+            top: 0.85,
+            bottom: 0
+        }
+    });
+
+    smaSeries = chart.addLineSeries({
+        color: "#f5c451",
+        lineWidth: 2,
+        visible: false,
+        priceLineVisible: false
+    });
+
+    emaSeries = chart.addLineSeries({
+        color: "#5b9cff",
+        lineWidth: 2,
+        visible: false,
+        priceLineVisible: false
+    });
+
+    bbUpperSeries = chart.addLineSeries({
+        color: "#9878ff",
+        lineWidth: 1,
+        visible: false,
+        priceLineVisible: false
+    });
+
+    bbMiddleSeries = chart.addLineSeries({
+        color: "#9878ff",
+        lineWidth: 1,
+        visible: false,
+        priceLineVisible: false
+    });
+
+    bbLowerSeries = chart.addLineSeries({
+        color: "#9878ff",
+        lineWidth: 1,
+        visible: false,
+        priceLineVisible: false
+    });
+
+    chartReady = true;
+
+    new ResizeObserver(() => resizeChart()).observe(container);
+
+    initializeChartControls();
+}
+
+function resizeChart() {
+    if (!chart || !$("chart")) return;
+
+    const width = $("chart").clientWidth;
+
+    if (width > 0) {
+        chart.applyOptions({ width });
+    }
+}
+
+
+/* =========================================================
+   9. CHART CONTROLS
+   ========================================================= */
+
+function initializeChartControls() {
+    document.querySelectorAll(".timeframe").forEach(button => {
+        button.addEventListener("click", async () => {
+            const timeframe = button.dataset.timeframe;
+
+            if (!timeframes.includes(timeframe)) return;
+
+            currentTimeframe = timeframe;
+
+            document.querySelectorAll(".timeframe").forEach(item => {
+                item.classList.toggle(
+                    "active",
+                    item.dataset.timeframe === timeframe
+                );
+            });
+
+            await loadChart();
+        });
+    });
+
+    $("smaButton")?.addEventListener("click", () => {
+        toggleIndicator("sma");
+    });
+
+    $("emaButton")?.addEventListener("click", () => {
+        toggleIndicator("ema");
+    });
+
+    $("bbButton")?.addEventListener("click", () => {
+        toggleIndicator("bb");
+    });
+
+    $("volumeButton")?.addEventListener("click", () => {
+        toggleIndicator("volume");
+    });
+
+    document.querySelectorAll("[data-drawing]").forEach(button => {
+        button.addEventListener("click", () => {
+            document.querySelectorAll("[data-drawing]").forEach(item => {
+                item.classList.remove("active");
+            });
+
+            button.classList.add("active");
+
+            const tool = button.dataset.drawing;
+
+            setText(
+                "drawingHint",
+                tool === "cursor"
+                    ? "Cursor selected."
+                    : "Drawing tool selected: " + tool +
+                      ". Drawing tools will be expanded in the next update."
+            );
+        });
+    });
+
+    $("undoButton")?.addEventListener("click", () => {
+        setText("drawingHint", "No active drawing operation.");
+    });
+
+    $("clearButton")?.addEventListener("click", () => {
+        if (!confirm("Clear saved drawings for this chart?")) return;
+
+        const key = currentSymbol + "_" + currentTimeframe;
+
+        delete currentDrawings[key];
+        saveCloudData();
+
+        setText("drawingHint", "Saved drawing data cleared.");
+    });
+}
+
+function toggleIndicator(name) {
+    enabledIndicators[name] = !enabledIndicators[name];
+
+    const buttonMap = {
+        sma: "smaButton",
+        ema: "emaButton",
+        bb: "bbButton",
+        volume: "volumeButton"
+    };
+
+    const button = $(buttonMap[name]);
+
+    button?.classList.toggle("active", enabledIndicators[name]);
+
+    if (name === "sma") {
+        smaSeries.applyOptions({ visible: enabledIndicators.sma });
+    }
+
+    if (name === "ema") {
+        emaSeries.applyOptions({ visible: enabledIndicators.ema });
+    }
+
+    if (name === "bb") {
+        bbUpperSeries.applyOptions({ visible: enabledIndicators.bb });
+        bbMiddleSeries.applyOptions({ visible: enabledIndicators.bb });
+        bbLowerSeries.applyOptions({ visible: enabledIndicators.bb });
+    }
+
+    if (name === "volume") {
+        volumeSeries.applyOptions({ visible: enabledIndicators.volume });
+    }
+
+    updateIndicators();
+    saveCloudData();
+}
+
+
+/* =========================================================
+   10. LOAD CANDLES
+   ========================================================= */
+
+async function loadChart() {
+    if (!chartReady || !currentUser) return;
+
+    try {
+        setText("chartStatus", "Loading chart...");
+        setText("chartError", "");
+
+        const data = await apiRequest(
+            "/klines?symbol=" + currentSymbol +
+            "&interval=" + currentTimeframe +
+            "&limit=500"
+        );
+
+        candleData = data.map(item => ({
+            time: Math.floor(item[0] / 1000),
+            open: Number(item[1]),
+            high: Number(item[2]),
+            low: Number(item[3]),
+            close: Number(item[4]),
+            volume: Number(item[5])
+        }));
+
+        candleSeries.setData(candleData);
+
+        volumeSeries.setData(
+            candleData.map(item => ({
+                time: item.time,
+                value: item.volume,
+                color: item.close >= item.open
+                    ? "rgba(32,201,151,.45)"
+                    : "rgba(255,100,124,.45)"
+            }))
+        );
+
+        updateIndicators();
+
+        chart.timeScale().fitContent();
+
+        const latest = candleData[candleData.length - 1];
+
+        if (latest) {
+            updateChartInformation(latest);
+        }
+
+        setText("chartStatus", "Chart loaded successfully");
+
+        await loadOrderBook();
+        await loadRecentTrades();
+
+    } catch (error) {
+        console.error("Chart loading:", error);
+        setText("chartStatus", "Chart loading failed");
+        setText("chartError", error.message);
+    }
+}
+
+function updateChartInformation(candle) {
+    setText("currentPrice", "$" + formatPrice(candle.close));
+    setText("openPrice", "$" + formatPrice(candle.open));
+    setText("highPrice", "$" + formatPrice(candle.high));
+    setText("lowPrice", "$" + formatPrice(candle.low));
+    setText("volume", formatCompact(candle.volume));
+
+    const change = ((candle.close - candle.open) / candle.open) * 100;
+
+    const priceChange = $("priceChange");
+
+    if (priceChange) {
+        priceChange.textContent = formatPercent(change);
+        setClassByChange(priceChange, change);
+    }
+}
+
+
+/* =========================================================
+   11. TECHNICAL INDICATORS
+   ========================================================= */
+
+function calculateSMA(values, period) {
+    const result = [];
+
+    for (let i = period - 1; i < values.length; i++) {
+        const average = values
+            .slice(i - period + 1, i + 1)
+            .reduce((sum, value) => sum + value, 0) / period;
+
+        result.push({
+            time: candleData[i].time,
+            value: average
+        });
+    }
+
+    return result;
+}
+
+function calculateEMA(values, period) {
+    const result = [];
+
+    if (values.length < period) return result;
+
+    const multiplier = 2 / (period + 1);
+
+    let previous = values
+        .slice(0, period)
+        .reduce((sum, value) => sum + value, 0) / period;
+
+    result.push({
+        time: candleData[period - 1].time,
+        value: previous
+    });
+
+    for (let i = period; i < values.length; i++) {
+        previous =
+            (values[i] - previous) * multiplier + previous;
+
+        result.push({
+            time: candleData[i].time,
+            value: previous
+        });
+    }
+
+    return result;
+}
+
+function calculateRSI(values, period = 14) {
+    if (values.length <= period) return null;
+
+    let gains = 0;
+    let losses = 0;
+
+    for (let i = 1; i <= period; i++) {
+        const difference = values[i] - values[i - 1];
+
+        if (difference > 0) gains += difference;
+        else losses -= difference;
+    }
+
+    let averageGain = gains / period;
+    let averageLoss = losses / period;
+
+    for (let i = period + 1; i < values.length; i++) {
+        const difference = values[i] - values[i - 1];
+
+        averageGain =
+            (averageGain * (period - 1) + Math.max(difference, 0)) /
+            period;
+
+        averageLoss =
+            (averageLoss * (period - 1) + Math.max(-difference, 0)) /
+            period;
+    }
+
+    if (averageLoss === 0) return 100;
+
+    const relativeStrength = averageGain / averageLoss;
+
+    return 100 - 100 / (1 + relativeStrength);
+}
+
+function calculateMACD(values) {
+    if (values.length < 35) return null;
+
+    const fast = calculateEMA(values, 12);
+    const slow = calculateEMA(values, 26);
+
+    const fastMap = new Map(fast.map(item => [item.time, item.value]));
+
+    const macd = slow.map(item => ({
+        time: item.time,
+        value: fastMap.get(item.time) - item.value
+    }));
+
+    const signalValues = calculateEMA(
+        macd.map(item => item.value),
+        9
+    );
+
+    if (!macd.length || !signalValues.length) return null;
+
+    return {
+        macd: macd[macd.length - 1].value,
+        signal: signalValues[signalValues.length - 1].value
+    };
+}
+
+function calculateATR(data, period = 14) {
+    if (data.length <= period) return null;
+
+    const trueRanges = [];
+
+    for (let i = 1; i < data.length; i++) {
+        const current = data[i];
+        const previous = data[i - 1];
+
+        const range = Math.max(
+            current.high - current.low,
+            Math.abs(current.high - previous.close),
+            Math.abs(current.low - previous.close)
+        );
+
+        trueRanges.push(range);
+    }
+
+    const last = trueRanges.slice(-period);
+
+    return last.reduce((sum, value) => sum + value, 0) / last.length;
+}
+
+function calculateBollinger(values, period = 20) {
+    const upper = [];
+    const middle = [];
+    const lower = [];
+
+    for (let i = period - 1; i < values.length; i++) {
+        const slice = values.slice(i - period + 1, i + 1);
+
+        const average = slice.reduce((a, b) => a + b, 0) / period;
+
+        const variance = slice.reduce(
+            (sum, value) => sum + Math.pow(value - average, 2),
+            0
+        ) / period;
+
+        const deviation = Math.sqrt(variance);
+
+        const time = candleData[i].time;
+
+        upper.push({
+            time,
+            value: average + deviation * 2
+        });
+
+        middle.push({
+            time,
+            value: average
+        });
+
+        lower.push({
+            time,
+            value: average - deviation * 2
+        });
+    }
+
+    return { upper, middle, lower };
+}
+
+function updateIndicators() {
+    if (!candleData.length) return;
+
+    const closes = candleData.map(item => item.close);
+
+    if (enabledIndicators.sma) {
+        smaSeries.setData(calculateSMA(closes, 20));
+    }
+
+    if (enabledIndicators.ema) {
+        emaSeries.setData(calculateEMA(closes, 20));
+    }
+
+    if (enabledIndicators.bb) {
+        const bands = calculateBollinger(closes);
+
+        bbUpperSeries.setData(bands.upper);
+        bbMiddleSeries.setData(bands.middle);
+        bbLowerSeries.setData(bands.lower);
+    }
+
+    const rsi = calculateRSI(closes);
+    const macd = calculateMACD(closes);
+    const atr = calculateATR(candleData);
+    const ema = calculateEMA(closes, 20);
+
+    setText("rsiValue", rsi === null ? "--" : rsi.toFixed(2));
+    setText("macdValue", macd ? macd.macd.toFixed(4) : "--");
+    setText("atrValue", atr === null ? "--" : formatPrice(atr));
+    setText(
+        "emaValue",
+        ema.length ? formatPrice(ema[ema.length - 1].value) : "--"
+    );
+
+    setText("analyticsRSI", rsi === null ? "--" : rsi.toFixed(2));
+    setText("analyticsMACD", macd ? macd.macd.toFixed(4) : "--");
+    setText("analyticsATR", atr === null ? "--" : formatPrice(atr));
+    setText(
+        "analyticsEMA",
+        ema.length ? formatPrice(ema[ema.length - 1].value) : "--"
+    );
+}
+
+
+/* =========================================================
+   12. READ-ONLY ORDER BOOK
+   ========================================================= */
+
+async function loadOrderBook() {
+    try {
+        const data = await apiRequest(
+            "/depth?symbol=" + currentSymbol + "&limit=10"
+        );
+
+        const container = $("orderBook");
+        if (!container) return;
+
+        container.replaceChildren();
+
+        const heading = document.createElement("div");
+        heading.className = "order-row";
+        ["Price", "Amount", "Total"].forEach(text => {
+            const span = document.createElement("span");
+            span.textContent = text;
+            heading.appendChild(span);
+        });
+
+        container.appendChild(heading);
+
+        data.asks.slice().reverse().forEach(item => {
+            addOrderRow(container, item, "negative");
+        });
+
+        data.bids.forEach(item => {
+            addOrderRow(container, item, "positive");
+        });
+
+    } catch (error) {
+        console.error("Order book:", error);
+        setText("orderBook", "Order book unavailable.");
+    }
+}
+
+function addOrderRow(container, item, type) {
+    const row = document.createElement("div");
+    row.className = "order-row";
+
+    const price = Number(item[0]);
+    const amount = Number(item[1]);
+
+    const values = [
+        formatPrice(price),
+        amount.toFixed(5),
+        formatPrice(price * amount)
+    ];
+
+    values.forEach(value => {
+        const span = document.createElement("span");
+        span.textContent = value;
+
+        if (type) span.classList.add(type);
+
+        row.appendChild(span);
+    });
+
+    container.appendChild(row);
+}
+
+
+/* =========================================================
+   13. RECENT TRADES
+   ========================================================= */
+
+async function loadRecentTrades() {
+    try {
+        const data = await apiRequest(
+            "/trades?symbol=" + currentSymbol + "&limit=20"
+        );
+
+        const container = $("recentTrades");
+        if (!container) return;
+
+        container.replaceChildren();
+
+        data.slice().reverse().forEach(item => {
+            const row = document.createElement("div");
+            row.className = "trade-row";
+
+            const price = document.createElement("span");
+            price.textContent = formatPrice(item.price);
+
+            const amount = document.createElement("span");
+            amount.textContent = Number(item.qty).toFixed(5);
+
+            const time = document.createElement("span");
+            time.textContent = new Date(item.time).toLocaleTimeString();
+
+            price.classList.add(item.isBuyerMaker ? "negative" : "positive");
+
+            row.append(price, amount, time);
+            container.appendChild(row);
+        });
+
+    } catch (error) {
+        console.error("Recent trades:", error);
+        setText("recentTrades", "Recent trades unavailable.");
+    }
+}
+
+
+/* =========================================================
+   14. WATCHLIST
+   ========================================================= */
+
+function getWatchlist() {
+    return Array.isArray(currentSettings.watchlist)
+        ? currentSettings.watchlist
+        : ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+}
+
+async function loadWatchlist() {
+    renderWatchlist();
+}
+
+function renderWatchlist() {
+    const tbody = $("watchlistTable");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    const list = getWatchlist();
+
+    if (!list.length) {
+        const row = document.createElement("tr");
+        addCell(row, "Your watchlist is empty.");
+        tbody.appendChild(row);
+        return;
+    }
+
+    list.forEach(symbol => {
+        const coin = coins.find(item => item.symbol === symbol);
+        const data = marketData[symbol];
+
+        if (!coin) return;
+
+        const row = document.createElement("tr");
+
+        addCell(row, coin.name + " (" + symbol + ")");
+        addCell(row, data ? "$" + formatPrice(data.lastPrice) : "--");
+
+        const change = addCell(
+            row,
+            data ? formatPercent(data.priceChangePercent) : "--"
+        );
+
+        if (data) setClassByChange(change, data.priceChangePercent);
+
+        const action = document.createElement("td");
+
+        const button = document.createElement("button");
+        button.className = "secondary-button";
+        button.textContent = "Remove";
+
+        button.addEventListener("click", () => {
+            removeFromWatchlist(symbol);
+        });
+
+        action.appendChild(button);
+        row.appendChild(action);
+
+        row.addEventListener("dblclick", () => {
+            selectCoin(symbol);
+            openPage("charts");
+        });
+
+        tbody.appendChild(row);
+    });
+}
+
+function addToWatchlist(symbol) {
+    const list = getWatchlist();
+
+    if (!list.includes(symbol)) {
+        currentSettings.watchlist = [...list, symbol];
+        saveCloudData();
+        renderWatchlist();
+    }
+}
+
+function removeFromWatchlist(symbol) {
+    currentSettings.watchlist =
+        getWatchlist().filter(item => item !== symbol);
+
+    saveCloudData();
+    renderWatchlist();
+}
+
+
+/* =========================================================
+   15. WEBSOCKET MARKET STREAM
+   ========================================================= */
+
+function startMarketSocket() {
+    stopMarketSocket();
+
+    const streams = coins.map(coin =>
+        coin.symbol.toLowerCase() + "@ticker"
+    );
+
+    socket = new WebSocket(
+        BINANCE_WS + streams.join("/")
+    );
+
+    socket.onopen = () => {
+        setText("connectionStatus", "Live market connected");
+
+        const dot = $("connectionDot");
+        if (dot) dot.style.background = "var(--green)";
+    };
+
+    socket.onmessage = event => {
+        try {
+            const packet = JSON.parse(event.data);
+            const item = packet.data;
+
+            if (!item || !item.s) return;
+
+            const symbol = item.s;
+
+            marketData[symbol] = {
+                ...(marketData[symbol] || {}),
+                symbol,
+                lastPrice: item.c,
+                priceChangePercent: item.P,
+                quoteVolume: item.q,
+                highPrice: item.h,
+                lowPrice: item.l,
+                openPrice: item.o
+            };
+
+            updateLiveTicker(symbol);
+
+        } catch (error) {
+            console.error("WebSocket message:", error);
+        }
+    };
+
+    socket.onerror = error => {
+        console.error("Market socket error:", error);
+    };
+
+    socket.onclose = () => {
+        setText("connectionStatus", "Reconnecting market...");
+
+        const dot = $("connectionDot");
+        if (dot) dot.style.background = "var(--red)";
+
+        clearTimeout(socketReconnectTimer);
+
+        if (currentUser) {
+            socketReconnectTimer = setTimeout(
+                startMarketSocket,
+                5000
+            );
+        }
+    };
+}
+
+function stopMarketSocket() {
+    clearTimeout(socketReconnectTimer);
+
+    if (socket) {
+        socket.onclose = null;
+        socket.close();
+        socket = null;
+    }
+}
+
+function updateLiveTicker(symbol) {
+    const item = marketData[symbol];
+    if (!item) return;
+
+    const quickMap = {
+        BTCUSDT: ["dashBTC", "dashBTCChange"],
+        ETHUSDT: ["dashETH", "dashETHChange"],
+        BNBUSDT: ["dashBNB", "dashBNBChange"],
+        SOLUSDT: ["dashSOL", "dashSOLChange"]
+    };
+
+    const ids = quickMap[symbol];
+
+    if (ids) {
+        setText(ids[0], "$" + formatPrice(item.lastPrice));
+
+        const change = $(ids[1]);
+
+        if (change) {
+            change.textContent = formatPercent(item.priceChangePercent);
+            setClassByChange(change, item.priceChangePercent);
+        }
+    }
+
+    if (symbol === currentSymbol) {
+        setText("currentPrice", "$" + formatPrice(item.lastPrice));
+
+        const change = $("priceChange");
+
+        if (change) {
+            change.textContent = formatPercent(item.priceChangePercent);
+            setClassByChange(change, item.priceChangePercent);
+        }
+    }
+
+    renderCoinList($("marketSearch")?.value || "");
+    renderWatchlist();
+}
+
+
+/* =========================================================
+   16. COMMUNITY CHAT
+   ========================================================= */
+
+async function loadChat() {
+    if (!currentUser) return;
+
+    setText("chatConnectionStatus", "Loading messages...");
+
+    const { data, error } = await supabase
+        .from("chat_messages")
+        .select("id, user_id, username, message, created_at")
+        .order("created_at", { ascending: true })
+        .limit(100);
+
+    if (error) {
+        console.error("Chat loading:", error);
+
+        showMessage(
+            "chatNotice",
+            "Chat is not configured yet. Complete the SQL setup below.",
+            true
+        );
+
+        setText("chatConnectionStatus", "Setup required");
+        return;
+    }
+
+    const container = $("chatMessages");
+    container.replaceChildren();
+
+    if (!data.length) {
+        showChatPlaceholder();
+    } else {
+        data.forEach(renderChatMessage);
+    }
+
+    startChatRealtime();
+
+    setText("chatConnectionStatus", "Live");
+    scrollChatToBottom();
+
+    $("chatForm")?.addEventListener("submit", sendChatMessage);
+}
+
+function showChatPlaceholder() {
+    const container = $("chatMessages");
+
+    const placeholder = document.createElement("div");
+    placeholder.className = "chat-placeholder";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Welcome to RITEIL Community";
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "Start a respectful conversation.";
+
+    placeholder.append(heading, paragraph);
+    container.appendChild(placeholder);
+}
+
+function renderChatMessage(message) {
+    const container = $("chatMessages");
+    if (!container) return;
+
+    const placeholder = container.querySelector(".chat-placeholder");
+    if (placeholder) placeholder.remove();
+
+    if (container.querySelector(`[data-message-id="${message.id}"]`)) {
+        return;
+    }
+
+    const article = document.createElement("article");
+    article.className = "chat-message";
+
+    article.dataset.messageId = message.id;
+
+    if (message.user_id === currentUser?.id) {
+        article.classList.add("own");
+    }
+
+    const header = document.createElement("div");
+    header.className = "chat-message-header";
+
+    const username = document.createElement("strong");
+    username.textContent = message.username || "RITEIL User";
+
+    const time = document.createElement("time");
+
+    const date = new Date(message.created_at);
+
+    time.textContent = Number.isNaN(date.getTime())
+        ? ""
+        : date.toLocaleString();
+
+    const text = document.createElement("p");
+    text.textContent = message.message;
+
+    header.append(username, time);
+    article.append(header, text);
+
+    container.appendChild(article);
+    scrollChatToBottom();
+}
+
+async function sendChatMessage(event) {
+    event.preventDefault();
+
+    if (!currentUser || chatSending) return;
+
+    const input = $("chatInput");
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    if (message.length > 1000) {
+        showMessage("chatNotice", "Message is too long.", true);
+        return;
+    }
+
+    chatSending = true;
+
+    const button = $("chatSendButton");
+    button.disabled = true;
+
+    try {
+        const { error } = await supabase
+            .from("chat_messages")
+            .insert({
+                user_id: currentUser.id,
+                username: getUserDisplayName().slice(0, 40),
+                message
+            });
+
+        if (error) throw error;
+
+        input.value = "";
+        showMessage("chatNotice", "");
+
+    } catch (error) {
+        console.error("Chat send:", error);
+
+        showMessage(
+            "chatNotice",
+            "Message could not be sent: " + error.message,
+            true
+        );
+
+    } finally {
+        chatSending = false;
+        button.disabled = false;
+    }
+}
+
+function startChatRealtime() {
+    if (chatChannel) return;
+
+    chatChannel = supabase
+        .channel("riteil-community-chat")
+        .on(
+            "postgres_changes",
+            {
+                event: "INSERT",
+                schema: "public",
+                table: "chat_messages"
+            },
+            payload => {
+                renderChatMessage(payload.new);
+            }
+        )
+        .subscribe(status => {
+            setText(
+                "chatConnectionStatus",
+                status === "SUBSCRIBED"
+                    ? "Live"
+                    : "Connecting..."
+            );
+        });
+}
+
+async function stopChat() {
+    if (!chatChannel) return;
+
+    await supabase.removeChannel(chatChannel);
+    chatChannel = null;
+}
+
+function scrollChatToBottom() {
+    const container = $("chatMessages");
+
+    if (container) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+
+/* =========================================================
+   17. STARTUP
+   ========================================================= */
+
+async function initializeApplication() {
+    $("googleLoginButton")?.addEventListener(
+        "click",
+        loginWithGoogle
+    );
+
+    $("logoutButton")?.addEventListener(
+        "click",
+        logout
+    );
+
+    supabase.auth.onAuthStateChange((event, session) => {
+        if (session?.user && !applicationStarted && !openingApplication) {
+            setTimeout(() => {
+                openApplication(session.user);
+            }, 0);
+        }
+
+        if (event === "SIGNED_OUT") {
+            applicationStarted = false;
+            showAuthScreen();
+        }
+    });
+
+    await checkExistingSession();
+}
+
+window.addEventListener("beforeunload", () => {
+    clearInterval(marketRefreshTimer);
+    clearTimeout(saveTimer);
+    stopMarketSocket();
+});
+
+document.addEventListener("DOMContentLoaded", initializeApplication);
