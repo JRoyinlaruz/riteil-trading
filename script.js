@@ -1,30 +1,61 @@
+/* =====================================================
+   RITEIL TRADING V9.0
+   MARKET INTELLIGENCE TERMINAL
+   SUPABASE + GOOGLE AUTH + COMMUNITY CHAT
+   BINANCE PUBLIC DATA — READ ONLY
+   ===================================================== */
+
 "use strict";
 
-/* =========================================================
-   RITEIL TRADING V9.0
-   READ-ONLY MARKET INTELLIGENCE TERMINAL
-   ========================================================= */
-
-/* ---------------- CONFIGURATION ---------------- */
+/* ================= CONFIGURATION ================= */
 
 const SUPABASE_URL = "https://avnbuowbqnezslwercvo.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY =
-  "sb_publishable_bCy1Ze8u_PjeaYabAUvRPQ_zvT1v-YP";
-
+const SUPABASE_KEY = "sb_publishable_bCy1Ze8u_PjeaYabAUvRPQ_zvT1v-YP";
 const BINANCE_API = "https://data-api.binance.vision/api/v3";
 
-const MARKET_SYMBOLS = [
-  "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT",
-  "XRPUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT",
-  "AVAXUSDT", "LINKUSDT", "DOTUSDT", "LTCUSDT"
+const supabaseClient = window.supabase?.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }
+);
+
+const $ = id => document.getElementById(id);
+
+const coins = [
+  { symbol: "BTCUSDT", name: "Bitcoin", short: "BTC" },
+  { symbol: "ETHUSDT", name: "Ethereum", short: "ETH" },
+  { symbol: "BNBUSDT", name: "BNB", short: "BNB" },
+  { symbol: "SOLUSDT", name: "Solana", short: "SOL" },
+  { symbol: "XRPUSDT", name: "XRP", short: "XRP" },
+  { symbol: "ADAUSDT", name: "Cardano", short: "ADA" },
+  { symbol: "DOGEUSDT", name: "Dogecoin", short: "DOGE" },
+  { symbol: "TRXUSDT", name: "TRON", short: "TRX" },
+  { symbol: "AVAXUSDT", name: "Avalanche", short: "AVAX" },
+  { symbol: "LINKUSDT", name: "Chainlink", short: "LINK" },
+  { symbol: "DOTUSDT", name: "Polkadot", short: "DOT" },
+  { symbol: "LTCUSDT", name: "Litecoin", short: "LTC" },
+  { symbol: "BCHUSDT", name: "Bitcoin Cash", short: "BCH" },
+  { symbol: "ATOMUSDT", name: "Cosmos", short: "ATOM" },
+  { symbol: "NEARUSDT", name: "NEAR Protocol", short: "NEAR" },
+  { symbol: "ETCUSDT", name: "Ethereum Classic", short: "ETC" }
 ];
 
-const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"];
+const intervals = ["1m", "5m", "15m", "1h", "4h", "1d"];
 
-const $ = (id) => document.getElementById(id);
-
-let supabaseClient = null;
 let currentUser = null;
+let currentCoin = coins[0];
+let currentInterval = "15m";
+
+let tickerData = [];
+let candles = [];
+let watchlist = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+
 let chart = null;
 let candleSeries = null;
 let volumeSeries = null;
@@ -34,62 +65,69 @@ let bbUpperSeries = null;
 let bbMiddleSeries = null;
 let bbLowerSeries = null;
 
-let currentSymbol = "BTCUSDT";
-let currentInterval = "1h";
-let currentKlines = [];
-let marketCache = {};
-let watchlist = [];
+let showSMA = false;
+let showEMA = false;
+let showBB = false;
+let showVolume = true;
+
+let activeDrawing = "cursor";
+let drawingLines = [];
 let chatChannel = null;
-let resizeObserver = null;
-let chartInitialized = false;
 
-let indicators = {
-  sma: false,
-  ema: false,
-  bb: false,
-  volume: true
+let marketTimer = null;
+let saveTimer = null;
+let chartResizeObserver = null;
+
+let cloudRecordKey = "user_id";
+let cloudLoaded = false;
+let appStarted = false;
+let openingApp = false;
+let sendingMessage = false;
+
+let settings = {
+  theme: "dark",
+  symbol: "BTCUSDT",
+  interval: "15m"
 };
 
-let userSettings = {
-  theme: "dark"
-};
-
-const INTERVALS = {
-  "1h": "1h",
-  "4h": "4h",
-  "1d": "1d",
-  "1w": "1w"
-};
-
-/* ---------------- HELPERS ---------------- */
+/* ================= HELPERS ================= */
 
 function setText(id, value) {
   const element = $(id);
   if (element) element.textContent = value;
 }
 
-function setMessage(id, value, isError = false) {
+function showNotice(id, message, isError = false) {
   const element = $(id);
   if (!element) return;
 
-  element.textContent = value;
+  element.textContent = message || "";
   element.classList.toggle("negative", isError);
+  element.classList.toggle("positive", !isError && Boolean(message));
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
 }
 
 function formatPrice(value) {
   const number = Number(value);
-
   if (!Number.isFinite(number)) return "—";
 
-  return new Intl.NumberFormat("en-US", {
+  return number.toLocaleString("en-US", {
     minimumFractionDigits: number < 1 ? 4 : 2,
     maximumFractionDigits: number < 1 ? 6 : 2
-  }).format(number);
+  });
 }
 
 function formatCompact(value) {
   const number = Number(value);
-
   if (!Number.isFinite(number)) return "—";
 
   return new Intl.NumberFormat("en-US", {
@@ -100,7 +138,6 @@ function formatCompact(value) {
 
 function formatPercent(value) {
   const number = Number(value);
-
   if (!Number.isFinite(number)) return "—";
 
   return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
@@ -111,156 +148,83 @@ function setChangeClass(element, value) {
 
   element.classList.remove("positive", "negative");
 
-  if (Number(value) > 0) {
-    element.classList.add("positive");
-  } else if (Number(value) < 0) {
-    element.classList.add("negative");
-  }
+  if (Number(value) > 0) element.classList.add("positive");
+  if (Number(value) < 0) element.classList.add("negative");
 }
 
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[character]);
-}
-
-async function fetchJSON(url) {
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-
-  return response.json();
-}
-
-function addActivity(message) {
-  const container = $("dashboardActivity");
-  if (!container) return;
-
-  const item = document.createElement("div");
-  item.className = "activity-item";
-  item.textContent = `${new Date().toLocaleTimeString()} — ${message}`;
-
-  container.prepend(item);
-
-  while (container.children.length > 6) {
-    container.lastElementChild.remove();
-  }
-}
-
-function setConnection(online, message) {
-  const dot = $("connectionDot");
-
-  if (dot) {
-    dot.classList.toggle("online", online);
-    dot.classList.toggle("offline", !online);
-  }
-
-  setText("connectionStatus", message);
-}
-
-/* ---------------- SUPABASE ---------------- */
-
-function initializeSupabase() {
-  if (!window.supabase || !window.supabase.createClient) {
-    throw new Error("Библиотека Supabase не загрузилась.");
-  }
-
-  if (
-    !SUPABASE_URL ||
-    !SUPABASE_PUBLISHABLE_KEY ||
-    SUPABASE_PUBLISHABLE_KEY.includes("ВСТАВЬ")
-  ) {
-    throw new Error("Проверь настройки Supabase в script.js.");
-  }
-
-  supabaseClient = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_PUBLISHABLE_KEY
+function getDisplayName(user = currentUser) {
+  return (
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email?.split("@")[0] ||
+    "RITEIL User"
   );
 }
 
-async function startApplication() {
+function localSettingsKey() {
+  return currentUser
+    ? `riteil_settings_${currentUser.id}`
+    : "riteil_settings_guest";
+}
+
+function readLocalSettings() {
   try {
-    initializeSupabase();
+    const saved = JSON.parse(localStorage.getItem(localSettingsKey()) || "{}");
+    settings = { ...settings, ...saved };
 
-    const { data, error } = await supabaseClient.auth.getSession();
-
-    if (error) throw error;
-
-    if (data.session && data.session.user) {
-      await openApplication(data.session.user);
-    } else {
-      showAuthScreen();
+    if (Array.isArray(saved.watchlist)) {
+      watchlist = saved.watchlist.filter(symbol =>
+        coins.some(coin => coin.symbol === symbol)
+      );
     }
 
-    supabaseClient.auth.onAuthStateChange(async (event, session) => {
-      if (event === "SIGNED_IN" && session && session.user) {
-        await openApplication(session.user);
-      }
-
-      if (event === "SIGNED_OUT") {
-        currentUser = null;
-        closeChatRealtime();
-        showAuthScreen();
-      }
-    });
-
+    showSMA = saved.showSMA === true;
+    showEMA = saved.showEMA === true;
+    showBB = saved.showBB === true;
+    showVolume = saved.showVolume !== false;
   } catch (error) {
-    console.error("Startup error:", error);
-    showAuthScreen();
-    setMessage("authMessage", error.message, true);
+    console.warn("Local settings read:", error);
   }
 }
+
+function saveLocalSettings() {
+  try {
+    const payload = {
+      ...settings,
+      watchlist,
+      showSMA,
+      showEMA,
+      showBB,
+      showVolume
+    };
+
+    localStorage.setItem(localSettingsKey(), JSON.stringify(payload));
+  } catch (error) {
+    console.warn("Local settings save:", error);
+  }
+}
+
+/* ================= AUTHENTICATION ================= */
 
 function showAuthScreen() {
   $("authScreen")?.classList.remove("hidden");
   $("appShell")?.classList.add("hidden");
 }
 
-async function openApplication(user) {
-  currentUser = user;
-
+function showApplication() {
   $("authScreen")?.classList.add("hidden");
   $("appShell")?.classList.remove("hidden");
-
-  setText("userEmail", user.email || "Пользователь");
-  setText("profileEmail", user.email || "—");
-
-  await loadUserSettings();
-  applyTheme();
-
-  watchlist = loadWatchlist();
-
-  initializeNavigation();
-  initializeChart();
-
-  setConnection(true, "Подключено");
-
-  await refreshMarket();
-  await loadChart();
-
-  initializeChat();
-  addActivity("Пользователь вошёл в систему");
-
-  showPage("dashboard");
 }
 
 async function loginWithGoogle() {
+  const button = $("googleLoginButton");
   if (!supabaseClient) {
-    setMessage("authMessage", "Supabase пока не подключён.", true);
+    showNotice("authMessage", "Supabase не загрузился. Обнови страницу.", true);
     return;
   }
 
-  const button = $("googleLoginButton");
-  if (button) button.disabled = true;
-
-  setMessage("authMessage", "Переход к Google...");
+  button.disabled = true;
+  showNotice("authMessage", "Переход к Google…");
 
   try {
     const { error } = await supabaseClient.auth.signInWithOAuth({
@@ -271,308 +235,602 @@ async function loginWithGoogle() {
     });
 
     if (error) throw error;
-
   } catch (error) {
-    console.error("Google login error:", error);
-    setMessage("authMessage", error.message, true);
-
-    if (button) button.disabled = false;
+    console.error("Google login:", error);
+    showNotice("authMessage", "Ошибка входа: " + error.message, true);
+    button.disabled = false;
   }
 }
 
 async function logout() {
-  if (!supabaseClient) return;
+  try {
+    stopMarketRefresh();
+    await stopChat();
 
-  const { error } = await supabaseClient.auth.signOut();
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) throw error;
 
-  if (error) {
-    console.error("Logout error:", error);
+    currentUser = null;
+    appStarted = false;
+    showAuthScreen();
+  } catch (error) {
+    console.error("Logout:", error);
     alert("Не удалось выйти: " + error.message);
   }
 }
 
-/* ---------------- NAVIGATION ---------------- */
+/* ================= STARTUP ================= */
+
+async function startApplication() {
+  if (!supabaseClient) {
+    showAuthScreen();
+    showNotice("authMessage", "Не удалось загрузить библиотеку Supabase.", true);
+    return;
+  }
+
+  $("googleLoginButton")?.addEventListener("click", loginWithGoogle);
+  $("logoutButton")?.addEventListener("click", logout);
+
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      currentUser = null;
+      appStarted = false;
+      stopMarketRefresh();
+      stopChat();
+      showAuthScreen();
+      return;
+    }
+
+    if (session?.user) {
+      currentUser = session.user;
+      Promise.resolve().then(() => openApplication(session.user));
+    }
+  });
+
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+
+    if (data.session?.user) {
+      await openApplication(data.session.user);
+    } else {
+      showAuthScreen();
+    }
+  } catch (error) {
+    console.error("Session startup:", error);
+    showAuthScreen();
+    showNotice("authMessage", "Ошибка проверки входа: " + error.message, true);
+  }
+}
+
+async function openApplication(user) {
+  if (openingApp || appStarted) return;
+
+  openingApp = true;
+  currentUser = user;
+
+  try {
+    showApplication();
+
+    setText("userEmail", user.email || "Пользователь");
+    setText("profileEmail", user.email || "—");
+    setText("profileName", getDisplayName(user));
+
+    readLocalSettings();
+    await loadCloudSettings();
+
+    if (coins.some(coin => coin.symbol === settings.symbol)) {
+      currentCoin = coins.find(coin => coin.symbol === settings.symbol);
+    }
+
+    if (intervals.includes(settings.interval)) {
+      currentInterval = settings.interval;
+    }
+
+    applyTheme();
+    initializeNavigation();
+    initializeControls();
+    initializeChat();
+
+    renderCoins();
+    renderWatchlist();
+    updateControlStates();
+
+    appStarted = true;
+
+    await Promise.allSettled([
+      loadAllTickers(),
+      loadChartData(),
+      loadChat()
+    ]);
+
+    startMarketRefresh();
+    setConnection(true, "Подключено");
+    setText("saveStatus", "Синхронизация готова");
+  } catch (error) {
+    console.error("Application startup:", error);
+    setConnection(false, "Ошибка запуска");
+    showNotice("authMessage", "Ошибка запуска: " + error.message, true);
+  } finally {
+    openingApp = false;
+  }
+}
+
+/* ================= SUPABASE SETTINGS ================= */
+
+/*
+  Поддержка двух распространённых вариантов ключа:
+  user_data.user_id или user_data.id.
+
+  При ошибке облачного хранилища приложение продолжает
+  работать с локальными настройками.
+*/
+
+async function loadCloudSettings() {
+  if (!currentUser) return;
+
+  cloudLoaded = false;
+
+  const attempts = ["user_id", "id"];
+
+  for (const key of attempts) {
+    try {
+      const { data, error } = await supabaseClient
+        .from("user_data")
+        .select("*")
+        .eq(key, currentUser.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data) {
+        cloudRecordKey = key;
+
+        if (data.settings && typeof data.settings === "object") {
+          settings = { ...settings, ...data.settings };
+        }
+
+        if (Array.isArray(data.settings?.watchlist)) {
+          watchlist = data.settings.watchlist.filter(symbol =>
+            coins.some(coin => coin.symbol === symbol)
+          );
+        }
+
+        showSMA = data.settings?.showSMA === true;
+        showEMA = data.settings?.showEMA === true;
+        showBB = data.settings?.showBB === true;
+        showVolume = data.settings?.showVolume !== false;
+
+        cloudLoaded = true;
+        saveLocalSettings();
+        return;
+      }
+
+      cloudRecordKey = key;
+      cloudLoaded = true;
+      return;
+    } catch (error) {
+      console.warn(`Settings lookup by ${key}:`, error);
+    }
+  }
+
+  console.warn("Cloud settings unavailable. Local settings will be used.");
+  setText("saveStatus", "Локальные настройки");
+  cloudLoaded = true;
+}
+
+function saveSettings() {
+  settings = {
+    ...settings,
+    symbol: currentCoin.symbol,
+    interval: currentInterval,
+    watchlist,
+    showSMA,
+    showEMA,
+    showBB,
+    showVolume,
+    theme: $("themeSelect")?.value || settings.theme || "dark"
+  };
+
+  saveLocalSettings();
+  applyTheme();
+
+  if (!currentUser || !cloudLoaded) {
+    setText("saveStatus", "Сохранено локально");
+    return;
+  }
+
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveCloudSettings, 500);
+}
+
+async function saveCloudSettings() {
+  if (!currentUser) return;
+
+  const payload = {
+    settings: {
+      ...settings,
+      watchlist,
+      showSMA,
+      showEMA,
+      showBB,
+      showVolume
+    },
+    drawings: {}
+  };
+
+  const key = cloudRecordKey || "user_id";
+
+  try {
+    const { data: existing, error: lookupError } = await supabaseClient
+      .from("user_data")
+      .select(key)
+      .eq(key, currentUser.id)
+      .maybeSingle();
+
+    if (lookupError) throw lookupError;
+
+    if (existing) {
+      const { error } = await supabaseClient
+        .from("user_data")
+        .update(payload)
+        .eq(key, currentUser.id);
+
+      if (error) throw error;
+    } else {
+      const insertPayload = {
+        ...payload,
+        [key]: currentUser.id
+      };
+
+      const { error } = await supabaseClient
+        .from("user_data")
+        .insert(insertPayload);
+
+      if (error) throw error;
+    }
+
+    setText("saveStatus", "Облако синхронизировано");
+  } catch (error) {
+    console.error("Cloud settings save:", error);
+    setText("saveStatus", "Сохранено локально · ошибка облака");
+  }
+}
+
+/* ================= THEME ================= */
+
+function applyTheme() {
+  const theme = settings.theme === "light" ? "light" : "dark";
+  document.body.classList.toggle("light", theme === "light");
+
+  const selector = $("themeSelect");
+  if (selector) selector.value = theme;
+
+  if (chart) updateChartTheme();
+}
+
+function updateChartTheme() {
+  if (!chart) return;
+
+  const light = settings.theme === "light";
+
+  chart.applyOptions({
+    layout: {
+      background: { color: light ? "#ffffff" : "#0e1929" },
+      textColor: light ? "#53657b" : "#91a2b8"
+    },
+    grid: {
+      vertLines: { color: light ? "#edf1f6" : "#1b2c43" },
+      horzLines: { color: light ? "#edf1f6" : "#1b2c43" }
+    },
+    rightPriceScale: {
+      borderColor: light ? "#d8e1ec" : "#243750"
+    },
+    timeScale: {
+      borderColor: light ? "#d8e1ec" : "#243750"
+    }
+  });
+}
+
+/* ================= NAVIGATION ================= */
 
 function initializeNavigation() {
-  document.querySelectorAll("[data-page]").forEach((button) => {
+  document.querySelectorAll(".nav-item[data-page]").forEach(button => {
+    if (button.dataset.ready === "true") return;
+    button.dataset.ready = "true";
+
     button.addEventListener("click", () => {
       showPage(button.dataset.page);
     });
   });
+
+  document.querySelectorAll("[data-goto]").forEach(button => {
+    if (button.dataset.ready === "true") return;
+    button.dataset.ready = "true";
+
+    button.addEventListener("click", () => showPage(button.dataset.goto));
+  });
 }
 
-function showPage(pageName) {
-  document.querySelectorAll(".page").forEach((page) => {
-    page.classList.remove("active");
+function showPage(name) {
+  document.querySelectorAll(".page").forEach(page => {
+    page.classList.toggle("active", page.id === `page-${name}`);
   });
 
-  document.querySelectorAll(".nav-item[data-page]").forEach((button) => {
-    button.classList.toggle(
-      "active",
-      button.dataset.page === pageName
-    );
+  document.querySelectorAll(".nav-item").forEach(button => {
+    button.classList.toggle("active", button.dataset.page === name);
   });
 
-  const page = $(`page-${pageName}`);
-
-  if (page) {
-    page.classList.add("active");
-  }
-
-  if (pageName === "charts") {
+  if (name === "charts") {
     setTimeout(() => {
-      resizeChart();
-      if (!currentKlines.length) loadChart();
-    }, 50);
+      createChart();
+      chart?.resize($("chart").clientWidth || 800, 430);
+      if (!candles.length) loadChartData();
+    }, 80);
   }
 
-  if (pageName === "watchlist") {
-    renderWatchlist();
-  }
-
-  if (pageName === "chat") {
-    loadChatMessages();
-  }
+  if (name === "watchlist") renderWatchlist();
+  if (name === "chat") loadChat();
+  if (name === "scanner") renderScanner();
 }
 
-/* ---------------- MARKET DATA ---------------- */
+/* ================= BINANCE API ================= */
 
-async function getTicker(symbol) {
-  return fetchJSON(
-    `${BINANCE_API}/ticker/24hr?symbol=${encodeURIComponent(symbol)}`
-  );
+async function apiRequest(path) {
+  const response = await fetch(`${BINANCE_API}${path}`, {
+    cache: "no-store"
+  });
+
+  if (!response.ok) {
+    throw new Error(`Binance API: HTTP ${response.status}`);
+  }
+
+  return response.json();
 }
 
-async function refreshMarket() {
-  setConnection(true, "Загрузка рынка...");
-
+async function loadAllTickers() {
   try {
-    const results = await Promise.all(
-      MARKET_SYMBOLS.map(async (symbol) => {
-        try {
-          const ticker = await getTicker(symbol);
-          marketCache[symbol] = ticker;
-          return ticker;
-        } catch (error) {
-          console.warn(`Ticker error ${symbol}:`, error);
-          return null;
-        }
-      })
-    );
+    const symbols = coins.map(coin => coin.symbol);
+    const query = encodeURIComponent(JSON.stringify(symbols));
 
-    const valid = results.filter(Boolean);
+    const data = await apiRequest(`/ticker/24hr?symbols=${query}`);
 
-    if (!valid.length) {
-      throw new Error("Не удалось получить данные Binance.");
-    }
+    tickerData = Array.isArray(data) ? data : [];
 
-    renderDashboard(valid);
-    renderScanner(valid);
+    renderDashboard();
+    renderScanner();
     renderWatchlist();
+    renderCoins();
 
     setConnection(true, "Рынок подключён");
-    addActivity("Рыночные данные обновлены");
-
   } catch (error) {
-    console.error("Market refresh error:", error);
-    setConnection(false, "Ошибка рынка");
-    addActivity("Не удалось обновить рыночные данные");
+    console.error("Ticker loading:", error);
+    setConnection(false, "Нет данных рынка");
   }
 }
 
-function renderDashboard(tickers) {
-  const mainAssets = {
-    BTCUSDT: ["dashBTC", "dashBTCChange"],
-    ETHUSDT: ["dashETH", "dashETHChange"],
-    BNBUSDT: ["dashBNB", "dashBNBChange"],
-    SOLUSDT: ["dashSOL", "dashSOLChange"]
-  };
+function getTicker(symbol) {
+  return tickerData.find(item => item.symbol === symbol);
+}
 
-  Object.entries(mainAssets).forEach(([symbol, ids]) => {
-    const ticker = marketCache[symbol];
+function renderDashboard() {
+  const mainSymbols = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"];
+
+  mainSymbols.forEach(symbol => {
+    const ticker = getTicker(symbol);
+    const short = symbol.replace("USDT", "");
+
     if (!ticker) return;
 
-    setText(ids[0], `$${formatPrice(ticker.lastPrice)}`);
-    setText(ids[1], formatPercent(ticker.priceChangePercent));
+    setText(`dash${short}`, "$" + formatPrice(ticker.lastPrice));
 
-    setChangeClass($(ids[1]), ticker.priceChangePercent);
-  });
-
-  const tbody = $("dashboardMarkets");
-  if (!tbody) return;
-
-  tbody.replaceChildren();
-
-  tickers.slice(0, 8).forEach((ticker) => {
-    const row = document.createElement("tr");
-
-    const symbol = ticker.symbol.replace("USDT", "");
-
-    row.innerHTML = `
-      <td class="asset-cell">${escapeHTML(symbol)}</td>
-      <td>$${formatPrice(ticker.lastPrice)}</td>
-      <td class="${Number(ticker.priceChangePercent) >= 0 ? "positive" : "negative"}">
-        ${formatPercent(ticker.priceChangePercent)}
-      </td>
-      <td>$${formatCompact(ticker.quoteVolume)}</td>
-    `;
-
-    tbody.appendChild(row);
-  });
-}
-
-function renderScanner(tickers) {
-  const tbody = $("scannerTable");
-  if (!tbody) return;
-
-  tbody.replaceChildren();
-
-  const sorted = [...tickers].sort(
-    (a, b) => Number(b.priceChangePercent) - Number(a.priceChangePercent)
-  );
-
-  sorted.forEach((ticker) => {
-    const row = document.createElement("tr");
-    const symbol = ticker.symbol.replace("USDT", "");
-
-    row.innerHTML = `
-      <td class="asset-cell">${escapeHTML(symbol)}</td>
-      <td>$${formatPrice(ticker.lastPrice)}</td>
-      <td class="${Number(ticker.priceChangePercent) >= 0 ? "positive" : "negative"}">
-        ${formatPercent(ticker.priceChangePercent)}
-      </td>
-      <td>$${formatPrice(ticker.highPrice)}</td>
-      <td>$${formatPrice(ticker.lowPrice)}</td>
-      <td>$${formatCompact(ticker.quoteVolume)}</td>
-    `;
-
-    tbody.appendChild(row);
-  });
-}
-
-/* ---------------- CHART ---------------- */
-
-function initializeChart() {
-  if (chartInitialized || !window.LightweightCharts) return;
-
-  const container = $("chart");
-  if (!container) return;
-
-  chart = LightweightCharts.createChart(container, {
-    width: Math.max(container.clientWidth, 300),
-    height: 410,
-    layout: {
-      background: { color: "#0e1725" },
-      textColor: "#9aabc0"
-    },
-    grid: {
-      vertLines: { color: "#1b2a3d" },
-      horzLines: { color: "#1b2a3d" }
-    },
-    crosshair: {
-      mode: LightweightCharts.CrosshairMode.Normal
-    },
-    rightPriceScale: {
-      borderColor: "#30445d"
-    },
-    timeScale: {
-      borderColor: "#30445d",
-      timeVisible: true,
-      secondsVisible: false
-    },
-    localization: {
-      priceFormatter: (price) => formatPrice(price)
+    const changeElement = $(`dash${short}Change`);
+    if (changeElement) {
+      changeElement.textContent = formatPercent(ticker.priceChangePercent);
+      setChangeClass(changeElement, ticker.priceChangePercent);
     }
   });
 
-  candleSeries = chart.addCandlestickSeries({
-    upColor: "#20c997",
-    downColor: "#ff647c",
-    borderUpColor: "#20c997",
-    borderDownColor: "#ff647c",
-    wickUpColor: "#20c997",
-    wickDownColor: "#ff647c"
-  });
+  const body = $("dashboardMarkets");
+  if (body) {
+    body.innerHTML = coins.slice(0, 10).map(coin => {
+      const ticker = getTicker(coin.symbol);
 
-  volumeSeries = chart.addHistogramSeries({
-    priceFormat: { type: "volume" },
-    priceScaleId: "",
-    scaleMargins: {
-      top: 0.82,
-      bottom: 0
-    }
-  });
+      if (!ticker) {
+        return `<tr><td>${escapeHTML(coin.name)}</td><td colspan="3">Нет данных</td></tr>`;
+      }
 
-  smaSeries = chart.addLineSeries({
-    color: "#f5c451",
-    lineWidth: 2,
-    priceLineVisible: false,
-    lastValueVisible: false
-  });
+      const change = Number(ticker.priceChangePercent);
 
-  emaSeries = chart.addLineSeries({
-    color: "#4f8cff",
-    lineWidth: 2,
-    priceLineVisible: false,
-    lastValueVisible: false
-  });
+      return `
+        <tr>
+          <td><b>${escapeHTML(coin.short)}</b> · ${escapeHTML(coin.name)}</td>
+          <td>$${formatPrice(ticker.lastPrice)}</td>
+          <td class="${change >= 0 ? "positive" : "negative"}">${formatPercent(change)}</td>
+          <td>$${formatCompact(ticker.quoteVolume)}</td>
+        </tr>
+      `;
+    }).join("");
+  }
 
-  bbUpperSeries = chart.addLineSeries({
-    color: "rgba(170, 130, 255, .8)",
-    lineWidth: 1,
-    priceLineVisible: false,
-    lastValueVisible: false
-  });
+  const activity = $("dashboardActivity");
+  if (activity) {
+    activity.innerHTML = mainSymbols.map(symbol => {
+      const ticker = getTicker(symbol);
+      if (!ticker) return "";
 
-  bbMiddleSeries = chart.addLineSeries({
-    color: "rgba(170, 130, 255, .55)",
-    lineWidth: 1,
-    priceLineVisible: false,
-    lastValueVisible: false
-  });
-
-  bbLowerSeries = chart.addLineSeries({
-    color: "rgba(170, 130, 255, .8)",
-    lineWidth: 1,
-    priceLineVisible: false,
-    lastValueVisible: false
-  });
-
-  resizeObserver = new ResizeObserver(() => resizeChart());
-  resizeObserver.observe(container);
-
-  chartInitialized = true;
-}
-
-function resizeChart() {
-  if (!chart || !$("chart")) return;
-
-  const width = $("chart").clientWidth;
-
-  if (width > 0) {
-    chart.applyOptions({ width });
+      return `
+        <div class="activity-row">
+          <span>${escapeHTML(symbol)}</span>
+          <b>$${formatPrice(ticker.lastPrice)}</b>
+          <span class="${Number(ticker.priceChangePercent) >= 0 ? "positive" : "negative"}">
+            ${formatPercent(ticker.priceChangePercent)}
+          </span>
+        </div>
+      `;
+    }).join("");
   }
 }
 
-async function loadChart() {
-  if (!chart) initializeChart();
-  if (!chart || !candleSeries) return;
+function renderScanner() {
+  const body = $("scannerTable");
+  if (!body) return;
 
-  setText("chartStatus", `Загрузка ${currentSymbol}...`);
-  setText("chartError", "");
+  if (!tickerData.length) {
+    body.innerHTML = `<tr><td colspan="6">Рыночные данные пока недоступны.</td></tr>`;
+    return;
+  }
+
+  const sorted = [...tickerData].sort(
+    (a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)
+  );
+
+  body.innerHTML = sorted.map(ticker => {
+    const coin = coins.find(item => item.symbol === ticker.symbol);
+    if (!coin) return "";
+
+    const change = Number(ticker.priceChangePercent);
+
+    return `
+      <tr>
+        <td><b>${escapeHTML(coin.short)}</b> · ${escapeHTML(coin.name)}</td>
+        <td>$${formatPrice(ticker.lastPrice)}</td>
+        <td class="${change >= 0 ? "positive" : "negative"}">${formatPercent(change)}</td>
+        <td>$${formatPrice(ticker.highPrice)}</td>
+        <td>$${formatPrice(ticker.lowPrice)}</td>
+        <td>$${formatCompact(ticker.quoteVolume)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function setConnection(online, message) {
+  const dot = $("connectionDot");
+  if (dot) {
+    dot.classList.toggle("online", online);
+    dot.classList.toggle("offline", !online);
+  }
+  setText("connectionStatus", message);
+}
+
+/* ================= CHART ================= */
+
+function createChart() {
+  const container = $("chart");
+
+  if (!container || !window.LightweightCharts) {
+    showNotice("chartError", "Библиотека графиков не загрузилась.", true);
+    return;
+  }
+
+  if (chart) return;
 
   try {
-    const interval = INTERVALS[currentInterval] || "1h";
+    chart = LightweightCharts.createChart(container, {
+      width: container.clientWidth || 800,
+      height: 430,
+      layout: {
+        background: { color: "#0e1929" },
+        textColor: "#91a2b8"
+      },
+      grid: {
+        vertLines: { color: "#1b2c43" },
+        horzLines: { color: "#1b2c43" }
+      },
+      crosshair: {
+        mode: LightweightCharts.CrosshairMode.Normal
+      },
+      rightPriceScale: { borderColor: "#243750" },
+      timeScale: {
+        borderColor: "#243750",
+        timeVisible: true,
+        secondsVisible: false
+      },
+      handleScroll: true,
+      handleScale: true
+    });
 
-    const data = await fetchJSON(
-      `${BINANCE_API}/klines?symbol=${currentSymbol}&interval=${interval}&limit=300`
-    );
+    candleSeries = chart.addCandlestickSeries({
+      upColor: "#20c997",
+      downColor: "#f06c76",
+      borderUpColor: "#20c997",
+      borderDownColor: "#f06c76",
+      wickUpColor: "#20c997",
+      wickDownColor: "#f06c76"
+    });
 
-    if (!Array.isArray(data) || !data.length) {
-      throw new Error("Binance не вернул исторические данные.");
+    volumeSeries = chart.addHistogramSeries({
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+      scaleMargins: { top: 0.82, bottom: 0 }
+    });
+
+    smaSeries = chart.addLineSeries({
+      color: "#f4c95d",
+      lineWidth: 2,
+      priceLineVisible: false
+    });
+
+    emaSeries = chart.addLineSeries({
+      color: "#5b9cff",
+      lineWidth: 2,
+      priceLineVisible: false
+    });
+
+    bbUpperSeries = chart.addLineSeries({
+      color: "#a78bfa",
+      lineWidth: 1,
+      priceLineVisible: false
+    });
+
+    bbMiddleSeries = chart.addLineSeries({
+      color: "#8b7bd1",
+      lineWidth: 1,
+      priceLineVisible: false
+    });
+
+    bbLowerSeries = chart.addLineSeries({
+      color: "#a78bfa",
+      lineWidth: 1,
+      priceLineVisible: false
+    });
+
+    chart.subscribeClick(handleChartClick);
+
+    if (window.ResizeObserver) {
+      chartResizeObserver = new ResizeObserver(() => {
+        if (!chart || !container.clientWidth) return;
+        chart.resize(container.clientWidth, 430);
+      });
+      chartResizeObserver.observe(container);
     }
 
-    currentKlines = data.map((item) => ({
+    updateChartTheme();
+    updateControlStates();
+  } catch (error) {
+    console.error("Chart initialization:", error);
+    showNotice("chartError", error.message, true);
+  }
+}
+
+async function loadChartData() {
+  createChart();
+
+  if (!chart || !candleSeries) return;
+
+  setText("chartStatus", "Загрузка исторических данных…");
+  showNotice("chartError", "");
+
+  try {
+    const params = new URLSearchParams({
+      symbol: currentCoin.symbol,
+      interval: currentInterval,
+      limit: "500"
+    });
+
+    const data = await apiRequest(`/klines?${params.toString()}`);
+
+    candles = data.map(item => ({
       time: Math.floor(Number(item[0]) / 1000),
       open: Number(item[1]),
       high: Number(item[2]),
@@ -581,131 +839,145 @@ async function loadChart() {
       volume: Number(item[5])
     }));
 
-    const candles = currentKlines.map((item) => ({
-      time: item.time,
-      open: item.open,
-      high: item.high,
-      low: item.low,
-      close: item.close
-    }));
+    candleSeries.setData(candles);
 
-    const volumes = currentKlines.map((item) => ({
+    volumeSeries.setData(candles.map(item => ({
       time: item.time,
       value: item.volume,
       color: item.close >= item.open
-        ? "rgba(32, 201, 151, .45)"
-        : "rgba(255, 100, 124, .45)"
-    }));
-
-    candleSeries.setData(candles);
-    volumeSeries.setData(volumes);
-
-    updateChartHeader();
-    calculateIndicators();
+        ? "rgba(32,201,151,.45)"
+        : "rgba(240,108,118,.45)"
+    })));
 
     chart.timeScale().fitContent();
-    resizeChart();
 
-    setText("chartStatus", `${currentSymbol} · ${interval} · ${candles.length} свечей`);
-    addActivity(`Загружен график ${currentSymbol}`);
+    setText("assetName", currentCoin.name);
+    setText("assetSymbol", currentCoin.symbol);
+    setText("chartStatus", `Загружено свечей: ${candles.length}`);
 
+    updateIndicators();
+    updateInformation();
+    updateControlStates();
   } catch (error) {
-    console.error("Chart error:", error);
-    setText("chartStatus", "Ошибка загрузки графика");
-    setText("chartError", error.message);
+    console.error("Chart data:", error);
+    setText("chartStatus", "Не удалось загрузить график.");
+    showNotice("chartError", error.message, true);
   }
 }
 
-function updateChartHeader() {
-  const last = currentKlines[currentKlines.length - 1];
-  if (!last) return;
+function updateInformation() {
+  if (!candles.length) return;
 
-  const previous = currentKlines[currentKlines.length - 2];
-  const change = previous
-    ? ((last.close - previous.close) / previous.close) * 100
+  const last = candles[candles.length - 1];
+  const change = last.open
+    ? ((last.close - last.open) / last.open) * 100
     : 0;
 
-  setText("assetName", currentSymbol.replace("USDT", ""));
-  setText("assetSymbol", currentSymbol);
-  setText("currentPrice", `$${formatPrice(last.close)}`);
+  setText("currentPrice", "$" + formatPrice(last.close));
   setText("priceChange", formatPercent(change));
-
   setChangeClass($("priceChange"), change);
 
-  setText("openPrice", `$${formatPrice(last.open)}`);
-  setText("highPrice", `$${formatPrice(last.high)}`);
-  setText("lowPrice", `$${formatPrice(last.low)}`);
-  setText("volume", formatCompact(last.volume));
+  setText("openPrice", "$" + formatPrice(last.open));
+  setText("highPrice", "$" + formatPrice(last.high));
+  setText("lowPrice", "$" + formatPrice(last.low));
+  setText("volumeValue", formatCompact(last.volume));
 }
 
-/* ---------------- INDICATORS ---------------- */
+/* ================= INDICATORS ================= */
 
-function simpleMovingAverage(values, period) {
+function calculateSMA(period = 20) {
   const result = [];
 
-  for (let i = period - 1; i < values.length; i++) {
-    const slice = values.slice(i - period + 1, i + 1);
-    const average = slice.reduce((sum, value) => sum + value, 0) / period;
+  for (let i = period - 1; i < candles.length; i++) {
+    const slice = candles.slice(i - period + 1, i + 1);
+    const average = slice.reduce((sum, item) => sum + item.close, 0) / period;
 
-    result.push({ index: i, value: average });
+    result.push({ time: candles[i].time, value: average });
   }
 
   return result;
 }
 
-function exponentialMovingAverage(values, period) {
-  if (values.length < period) return [];
+function calculateEMA(period = 20) {
+  if (candles.length < period) return [];
 
   const result = [];
   const multiplier = 2 / (period + 1);
 
-  let previous = values
+  let previous = candles
     .slice(0, period)
-    .reduce((sum, value) => sum + value, 0) / period;
+    .reduce((sum, item) => sum + item.close, 0) / period;
 
-  result.push({ index: period - 1, value: previous });
+  result.push({ time: candles[period - 1].time, value: previous });
 
-  for (let i = period; i < values.length; i++) {
-    previous = (values[i] - previous) * multiplier + previous;
-    result.push({ index: i, value: previous });
+  for (let i = period; i < candles.length; i++) {
+    previous = (candles[i].close - previous) * multiplier + previous;
+    result.push({ time: candles[i].time, value: previous });
   }
 
   return result;
 }
 
-function calculateRSI(values, period = 14) {
-  if (values.length <= period) return null;
+function calculateBollinger(period = 20, multiplier = 2) {
+  const upper = [];
+  const middle = [];
+  const lower = [];
+
+  for (let i = period - 1; i < candles.length; i++) {
+    const values = candles
+      .slice(i - period + 1, i + 1)
+      .map(item => item.close);
+
+    const mean = values.reduce((a, b) => a + b, 0) / period;
+    const variance = values.reduce(
+      (sum, value) => sum + Math.pow(value - mean, 2),
+      0
+    ) / period;
+
+    const deviation = Math.sqrt(variance);
+
+    upper.push({ time: candles[i].time, value: mean + multiplier * deviation });
+    middle.push({ time: candles[i].time, value: mean });
+    lower.push({ time: candles[i].time, value: mean - multiplier * deviation });
+  }
+
+  return { upper, middle, lower };
+}
+
+function calculateRSI(period = 14) {
+  if (candles.length <= period) return null;
 
   let gains = 0;
   let losses = 0;
 
   for (let i = 1; i <= period; i++) {
-    const difference = values[i] - values[i - 1];
-
-    if (difference > 0) gains += difference;
-    else losses += Math.abs(difference);
+    const change = candles[i].close - candles[i - 1].close;
+    if (change > 0) gains += change;
+    else losses += Math.abs(change);
   }
 
   let averageGain = gains / period;
   let averageLoss = losses / period;
 
-  for (let i = period + 1; i < values.length; i++) {
-    const difference = values[i] - values[i - 1];
-    const gain = Math.max(difference, 0);
-    const loss = Math.max(-difference, 0);
+  for (let i = period + 1; i < candles.length; i++) {
+    const change = candles[i].close - candles[i - 1].close;
 
-    averageGain = (averageGain * (period - 1) + gain) / period;
-    averageLoss = (averageLoss * (period - 1) + loss) / period;
+    averageGain = (
+      averageGain * (period - 1) + Math.max(change, 0)
+    ) / period;
+
+    averageLoss = (
+      averageLoss * (period - 1) + Math.max(-change, 0)
+    ) / period;
   }
 
-  if (averageGain === 0 && averageLoss === 0) return 50;
   if (averageLoss === 0) return 100;
 
-  const relativeStrength = averageGain / averageLoss;
-  return 100 - (100 / (1 + relativeStrength));
+  const rs = averageGain / averageLoss;
+  return 100 - (100 / (1 + rs));
 }
 
-function calculateATR(candles, period = 14) {
+function calculateATR(period = 14) {
   if (candles.length <= period) return null;
 
   const ranges = [];
@@ -721,257 +993,399 @@ function calculateATR(candles, period = 14) {
     ));
   }
 
-  const recent = ranges.slice(-period);
-  return recent.reduce((sum, value) => sum + value, 0) / recent.length;
+  const lastRanges = ranges.slice(-period);
+  return lastRanges.reduce((a, b) => a + b, 0) / lastRanges.length;
 }
 
-function calculateMACD(values) {
-  const fast = exponentialMovingAverage(values, 12);
-  const slow = exponentialMovingAverage(values, 26);
+function calculateMACD() {
+  const fast = calculateEMA(12);
+  const slow = calculateEMA(26);
 
   if (!fast.length || !slow.length) return null;
 
-  const fastMap = new Map(fast.map((item) => [item.index, item.value]));
-  const macdValues = [];
+  const slowLast = slow[slow.length - 1];
+  const fastMatch = fast.find(item => item.time === slowLast.time);
 
-  slow.forEach((item) => {
-    if (fastMap.has(item.index)) {
-      macdValues.push(item.value - fastMap.get(item.index));
-    }
+  if (!fastMatch) return null;
+
+  return fastMatch.value - slowLast.value;
+}
+
+function updateIndicators() {
+  if (!candles.length || !chart) return;
+
+  smaSeries?.setData(showSMA ? calculateSMA(20) : []);
+  emaSeries?.setData(showEMA ? calculateEMA(20) : []);
+
+  const bb = calculateBollinger(20, 2);
+
+  bbUpperSeries?.setData(showBB ? bb.upper : []);
+  bbMiddleSeries?.setData(showBB ? bb.middle : []);
+  bbLowerSeries?.setData(showBB ? bb.lower : []);
+
+  volumeSeries?.applyOptions({ visible: showVolume });
+
+  const rsi = calculateRSI();
+  const atr = calculateATR();
+  const macd = calculateMACD();
+  const ema = calculateEMA(20);
+
+  const rsiText = rsi === null ? "—" : rsi.toFixed(2);
+  const atrText = atr === null ? "—" : formatPrice(atr);
+  const macdText = macd === null ? "—" : macd.toFixed(4);
+  const emaText = ema.length ? formatPrice(ema[ema.length - 1].value) : "—";
+
+  setText("rsiValue", rsiText);
+  setText("atrValue", atrText);
+  setText("macdValue", macdText);
+  setText("emaValue", emaText);
+
+  setText("analyticsRSI", rsiText);
+  setText("analyticsATR", atrText);
+  setText("analyticsMACD", macdText);
+  setText("analyticsEMA", emaText);
+}
+
+/* ================= CHART CONTROLS ================= */
+
+function initializeControls() {
+  document.querySelectorAll("[data-timeframe]").forEach(button => {
+    if (button.dataset.ready === "true") return;
+    button.dataset.ready = "true";
+
+    button.addEventListener("click", () => {
+      const interval = button.dataset.timeframe;
+      if (!intervals.includes(interval)) return;
+
+      currentInterval = interval;
+      settings.interval = interval;
+
+      document.querySelectorAll("[data-timeframe]").forEach(item => {
+        item.classList.toggle("active", item === button);
+      });
+
+      saveSettings();
+      loadChartData();
+    });
   });
 
-  return macdValues.length
-    ? macdValues[macdValues.length - 1]
-    : null;
+  const indicatorButtons = [
+    ["smaButton", "sma"],
+    ["emaButton", "ema"],
+    ["bbButton", "bb"],
+    ["volumeButton", "volume"]
+  ];
+
+  indicatorButtons.forEach(([id, key]) => {
+    $(id)?.addEventListener("click", () => {
+      if (key === "sma") showSMA = !showSMA;
+      if (key === "ema") showEMA = !showEMA;
+      if (key === "bb") showBB = !showBB;
+      if (key === "volume") showVolume = !showVolume;
+
+      updateControlStates();
+      updateIndicators();
+      saveSettings();
+    });
+  });
+
+  document.querySelectorAll("[data-drawing]").forEach(button => {
+    button.addEventListener("click", () => {
+      activeDrawing = button.dataset.drawing;
+
+      document.querySelectorAll("[data-drawing]").forEach(item => {
+        item.classList.toggle("active", item === button);
+      });
+
+      setText(
+        "drawingHint",
+        activeDrawing === "horizontal"
+          ? "Нажми на график, чтобы добавить горизонтальную линию."
+          : "Режим курсора."
+      );
+    });
+  });
+
+  $("undoButton")?.addEventListener("click", () => {
+    const line = drawingLines.pop();
+    if (line && candleSeries) candleSeries.removePriceLine(line);
+  });
+
+  $("clearButton")?.addEventListener("click", () => {
+    if (!candleSeries) return;
+    drawingLines.forEach(line => candleSeries.removePriceLine(line));
+    drawingLines = [];
+  });
+
+  $("marketSearch")?.addEventListener("input", renderCoins);
+
+  $("refreshScanner")?.addEventListener("click", loadAllTickers);
+
+  $("themeSelect")?.addEventListener("change", () => {
+    settings.theme = $("themeSelect").value;
+    applyTheme();
+    saveSettings();
+  });
+
+  $("saveSettingsButton")?.addEventListener("click", () => {
+    saveSettings();
+    showNotice("settingsNotice", "Настройки сохранены.");
+  });
 }
 
-function calculateIndicators() {
-  if (!currentKlines.length) return;
+function updateControlStates() {
+  $("smaButton")?.classList.toggle("active", showSMA);
+  $("emaButton")?.classList.toggle("active", showEMA);
+  $("bbButton")?.classList.toggle("active", showBB);
+  $("volumeButton")?.classList.toggle("active", showVolume);
 
-  const closes = currentKlines.map((item) => item.close);
-  const times = currentKlines.map((item) => item.time);
+  document.querySelectorAll("[data-timeframe]").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.timeframe === currentInterval
+    );
+  });
+}
 
-  const sma = simpleMovingAverage(closes, 20);
-  const ema = exponentialMovingAverage(closes, 20);
+function handleChartClick(param) {
+  if (activeDrawing !== "horizontal" || !param.point || !candleSeries) return;
 
-  smaSeries.setData(sma.map((item) => ({
-    time: times[item.index],
-    value: item.value
-  })));
+  const price = candleSeries.coordinateToPrice(param.point.y);
+  if (!Number.isFinite(price)) return;
 
-  emaSeries.setData(ema.map((item) => ({
-    time: times[item.index],
-    value: item.value
-  })));
+  const line = candleSeries.createPriceLine({
+    price,
+    color: "#f4c95d",
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dashed,
+    axisLabelVisible: true,
+    title: "RITEIL"
+  });
 
-  const period = 20;
-  const upper = [];
-  const middle = [];
-  const lower = [];
+  drawingLines.push(line);
+}
 
-  for (let i = period - 1; i < closes.length; i++) {
-    const values = closes.slice(i - period + 1, i + 1);
-    const mean = values.reduce((sum, value) => sum + value, 0) / period;
+/* ================= COIN LIST ================= */
 
-    const variance = values.reduce(
-      (sum, value) => sum + Math.pow(value - mean, 2),
-      0
-    ) / period;
+function renderCoins() {
+  const box = $("coinList");
+  if (!box) return;
 
-    const deviation = Math.sqrt(variance);
+  const query = ($("marketSearch")?.value || "").trim().toLowerCase();
 
-    middle.push({ time: times[i], value: mean });
-    upper.push({ time: times[i], value: mean + 2 * deviation });
-    lower.push({ time: times[i], value: mean - 2 * deviation });
+  const filtered = coins.filter(coin =>
+    coin.name.toLowerCase().includes(query) ||
+    coin.symbol.toLowerCase().includes(query)
+  );
+
+  box.innerHTML = filtered.map(coin => {
+    const ticker = getTicker(coin.symbol);
+
+    return `
+      <div class="coin-item ${coin.symbol === currentCoin.symbol ? "selected" : ""}"
+           data-symbol="${escapeHTML(coin.symbol)}">
+        <span><b>${escapeHTML(coin.short)}</b> · ${escapeHTML(coin.name)}</span>
+        <span>${ticker ? "$" + formatPrice(ticker.lastPrice) : "—"}</span>
+      </div>
+    `;
+  }).join("");
+
+  box.querySelectorAll("[data-symbol]").forEach(item => {
+    item.addEventListener("click", () => {
+      const coin = coins.find(entry => entry.symbol === item.dataset.symbol);
+      if (!coin) return;
+
+      currentCoin = coin;
+      settings.symbol = coin.symbol;
+
+      renderCoins();
+      saveSettings();
+      loadChartData();
+    });
+  });
+}
+
+/* ================= WATCHLIST ================= */
+
+function renderWatchlist() {
+  const body = $("watchlistTable");
+  if (!body) return;
+
+  const valid = watchlist.filter(symbol =>
+    coins.some(coin => coin.symbol === symbol)
+  );
+
+  if (!valid.length) {
+    body.innerHTML = `<tr><td colspan="4">Список избранного пуст.</td></tr>`;
+    return;
   }
 
-  bbUpperSeries.setData(upper);
-  bbMiddleSeries.setData(middle);
-  bbLowerSeries.setData(lower);
+  body.innerHTML = valid.map(symbol => {
+    const coin = coins.find(item => item.symbol === symbol);
+    const ticker = getTicker(symbol);
+    const change = ticker ? Number(ticker.priceChangePercent) : null;
 
-  applyIndicatorVisibility();
+    return `
+      <tr>
+        <td><b>${escapeHTML(coin.short)}</b> · ${escapeHTML(coin.name)}</td>
+        <td>${ticker ? "$" + formatPrice(ticker.lastPrice) : "—"}</td>
+        <td class="${change === null ? "" : change >= 0 ? "positive" : "negative"}">
+          ${change === null ? "—" : formatPercent(change)}
+        </td>
+        <td>
+          <button class="table-action" data-open="${escapeHTML(symbol)}">Открыть</button>
+          <button class="table-action" data-remove="${escapeHTML(symbol)}">Удалить</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
 
-  const rsi = calculateRSI(closes);
-  const atr = calculateATR(currentKlines);
-  const macd = calculateMACD(closes);
-  const lastEMA = ema.length ? ema[ema.length - 1].value : null;
+  body.querySelectorAll("[data-remove]").forEach(button => {
+    button.addEventListener("click", () => {
+      watchlist = watchlist.filter(symbol => symbol !== button.dataset.remove);
+      saveSettings();
+      renderWatchlist();
+    });
+  });
 
-  setText("rsiValue", rsi === null ? "—" : rsi.toFixed(2));
-  setText("macdValue", macd === null ? "—" : formatPrice(macd));
-  setText("atrValue", atr === null ? "—" : formatPrice(atr));
-  setText("emaValue", lastEMA === null ? "—" : formatPrice(lastEMA));
+  body.querySelectorAll("[data-open]").forEach(button => {
+    button.addEventListener("click", () => {
+      const coin = coins.find(item => item.symbol === button.dataset.open);
+      if (!coin) return;
 
-  setText("analyticsRSI", rsi === null ? "—" : rsi.toFixed(2));
-  setText("analyticsATR", atr === null ? "—" : formatPrice(atr));
-  setText("analyticsMACD", macd === null ? "—" : formatPrice(macd));
-  setText("analyticsEMA", lastEMA === null ? "—" : formatPrice(lastEMA));
-}
-
-function applyIndicatorVisibility() {
-  if (!chart) return;
-
-  smaSeries.applyOptions({ visible: indicators.sma });
-  emaSeries.applyOptions({ visible: indicators.ema });
-
-  bbUpperSeries.applyOptions({ visible: indicators.bb });
-  bbMiddleSeries.applyOptions({ visible: indicators.bb });
-  bbLowerSeries.applyOptions({ visible: indicators.bb });
-
-  volumeSeries.applyOptions({ visible: indicators.volume });
-}
-
-/* ---------------- WATCHLIST ---------------- */
-
-function loadWatchlist() {
-  try {
-    const stored = JSON.parse(localStorage.getItem("riteil_watchlist") || "null");
-
-    if (Array.isArray(stored)) {
-      return stored.filter((symbol) => /^[A-Z0-9]{2,20}USDT$/.test(symbol));
-    }
-  } catch (error) {
-    console.warn("Watchlist read error:", error);
-  }
-
-  return [...DEFAULT_WATCHLIST];
-}
-
-function saveWatchlist() {
-  localStorage.setItem("riteil_watchlist", JSON.stringify(watchlist));
+      currentCoin = coin;
+      settings.symbol = coin.symbol;
+      showPage("charts");
+      loadChartData();
+    });
+  });
 }
 
 function addToWatchlist(symbol) {
-  const normalized = symbol.trim().toUpperCase().replace(/\s/g, "");
-
-  if (!/^[A-Z0-9]{2,20}USDT$/.test(normalized)) {
-    alert("Введи символ в формате BTCUSDT.");
-    return;
+  if (!watchlist.includes(symbol)) {
+    watchlist.push(symbol);
+    saveSettings();
+    renderWatchlist();
   }
+}
 
-  if (watchlist.includes(normalized)) {
-    alert("Этот актив уже есть в избранном.");
-    return;
-  }
+/* ================= COMMUNITY CHAT ================= */
 
-  watchlist.push(normalized);
-  saveWatchlist();
-  renderWatchlist();
+/*
+  ВАЖНО:
+  Для совместимости отправка проверяет несколько вариантов
+  полей имени пользователя. Чтение использует select("*"),
+  поэтому не требует заранее заданного имени столбца автора.
+*/
 
-  if (!marketCache[normalized]) {
-    getTicker(normalized)
-      .then((ticker) => {
-        marketCache[normalized] = ticker;
-        renderWatchlist();
-      })
-      .catch(() => {
-        addActivity(`Не удалось получить данные ${normalized}`);
+function initializeChat() {
+  const form = $("chatForm");
+  if (!form || form.dataset.ready === "true") return;
+
+  form.dataset.ready = "true";
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    if (sendingMessage) return;
+
+    const input = $("chatInput");
+    const button = $("chatSendButton");
+    const message = input?.value.trim();
+
+    if (!currentUser) {
+      showNotice("chatNotice", "Сначала войди в аккаунт.", true);
+      return;
+    }
+
+    if (!message) return;
+
+    if (message.length > 1000) {
+      showNotice("chatNotice", "Максимальная длина сообщения — 1000 символов.", true);
+      return;
+    }
+
+    sendingMessage = true;
+    button.disabled = true;
+    showNotice("chatNotice", "Отправка сообщения…");
+
+    try {
+      await sendChatMessage(message);
+
+      input.value = "";
+      showNotice("chatNotice", "Сообщение отправлено.");
+      await loadChat();
+    } catch (error) {
+      console.error("Chat send error:", error);
+      showNotice("chatNotice", "Не удалось отправить: " + error.message, true);
+    } finally {
+      sendingMessage = false;
+      button.disabled = false;
+      input.focus();
+    }
+  });
+
+  if (!chatChannel && supabaseClient) {
+    chatChannel = supabaseClient
+      .channel("riteil-community-v9")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "chat_messages"
+        },
+        () => loadChat()
+      )
+      .subscribe(status => {
+        setText(
+          "chatConnectionStatus",
+          status === "SUBSCRIBED" ? "Live · подключено" : "Подключение…"
+        );
       });
   }
 }
 
-function removeFromWatchlist(symbol) {
-  watchlist = watchlist.filter((item) => item !== symbol);
-  saveWatchlist();
-  renderWatchlist();
-}
+async function sendChatMessage(message) {
+  const author = getDisplayName();
+  const email = currentUser.email || "";
 
-async function renderWatchlist() {
-  const tbody = $("watchlistTable");
-  if (!tbody) return;
-
-  tbody.replaceChildren();
-
-  if (!watchlist.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">Список пуст.</td></tr>';
-    return;
-  }
-
-  for (const symbol of watchlist) {
-    let ticker = marketCache[symbol];
-
-    if (!ticker) {
-      try {
-        ticker = await getTicker(symbol);
-        marketCache[symbol] = ticker;
-      } catch (error) {
-        console.warn("Watchlist ticker error:", symbol, error);
-      }
+  const payloads = [
+    {
+      user_id: currentUser.id,
+      user_email: email,
+      message
+    },
+    {
+      user_id: currentUser.id,
+      username: author.slice(0, 40),
+      message
+    },
+    {
+      user_id: currentUser.id,
+      message
     }
+  ];
 
-    const row = document.createElement("tr");
-    const name = symbol.replace("USDT", "");
+  let lastError = null;
 
-    if (!ticker) {
-      row.innerHTML = `
-        <td class="asset-cell">${escapeHTML(name)}</td>
-        <td>Нет данных</td>
-        <td>—</td>
-        <td><button class="tool-button danger" data-remove="${escapeHTML(symbol)}">Удалить</button></td>
-      `;
-    } else {
-      row.innerHTML = `
-        <td class="asset-cell">${escapeHTML(name)}</td>
-        <td>$${formatPrice(ticker.lastPrice)}</td>
-        <td class="${Number(ticker.priceChangePercent) >= 0 ? "positive" : "negative"}">
-          ${formatPercent(ticker.priceChangePercent)}
-        </td>
-        <td><button class="tool-button danger" data-remove="${escapeHTML(symbol)}">Удалить</button></td>
-      `;
-    }
+  for (const payload of payloads) {
+    const { error } = await supabaseClient
+      .from("chat_messages")
+      .insert(payload);
 
-    tbody.appendChild(row);
+    if (!error) return true;
+
+    lastError = error;
+    console.warn("Chat insert variant failed:", error);
   }
 
-  tbody.querySelectorAll("[data-remove]").forEach((button) => {
-    button.addEventListener("click", () => {
-      removeFromWatchlist(button.dataset.remove);
-    });
-  });
+  throw lastError || new Error("Не удалось записать сообщение в базу.");
 }
 
-/* ---------------- CHAT ---------------- */
-
-function closeChatRealtime() {
-  if (chatChannel && supabaseClient) {
-    supabaseClient.removeChannel(chatChannel);
-  }
-
-  chatChannel = null;
-}
-
-function initializeChat() {
-  if (!supabaseClient || !currentUser) return;
-
-  closeChatRealtime();
-
-  chatChannel = supabaseClient
-    .channel("riteil-chat-live")
-    .on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "chat_messages"
-      },
-      (payload) => {
-        renderChatMessage(payload.new);
-      }
-    )
-    .subscribe((status) => {
-      setText(
-        "chatConnectionStatus",
-        status === "SUBSCRIBED" ? "LIVE CHAT" : "Подключение..."
-      );
-    });
-
-  loadChatMessages();
-}
-
-async function loadChatMessages() {
-  if (!supabaseClient) return;
-
-  const container = $("chatMessages");
-  if (!container) return;
+async function loadChat() {
+  const box = $("chatMessages");
+  if (!box || !currentUser) return;
 
   try {
     const { data, error } = await supabaseClient
@@ -982,309 +1396,135 @@ async function loadChatMessages() {
 
     if (error) throw error;
 
-    container.replaceChildren();
-
-    if (!data || !data.length) {
-      container.innerHTML = '<div class="empty-cell">Пока нет сообщений. Начни общение!</div>';
+    if (!Array.isArray(data) || data.length === 0) {
+      box.innerHTML = `
+        <div class="chat-placeholder">
+          <h3>Добро пожаловать в RITEIL Community</h3>
+          <p>Сообщений пока нет. Начни обсуждение.</p>
+        </div>
+      `;
       return;
     }
 
-    data.forEach(renderChatMessage);
-    container.scrollTop = container.scrollHeight;
+    box.innerHTML = data.map(item => {
+      const author =
+        item.user_email ||
+        item.username ||
+        item.display_name ||
+        (item.user_id === currentUser.id ? getDisplayName() : "Участник");
 
-    setMessage("chatNotice", "");
+      const own = item.user_id === currentUser.id;
+      const date = item.created_at
+        ? new Date(item.created_at).toLocaleString()
+        : "";
 
+      return `
+        <div class="chat-message ${own ? "own" : ""}">
+          <div class="chat-meta">
+            <b>${escapeHTML(author)}</b>
+            <span>${escapeHTML(date)}</span>
+          </div>
+          <div class="chat-text">${escapeHTML(item.message || "")}</div>
+        </div>
+      `;
+    }).join("");
+
+    box.scrollTop = box.scrollHeight;
   } catch (error) {
     console.error("Chat load error:", error);
-    setMessage(
-      "chatNotice",
-      "Не удалось загрузить чат. Проверь таблицу chat_messages и её RLS-политики.",
-      true
-    );
+    box.innerHTML = `
+      <div class="chat-placeholder">
+        <b>Не удалось загрузить сообщения.</b>
+        <p>${escapeHTML(error.message)}</p>
+      </div>
+    `;
+    setText("chatConnectionStatus", "Ошибка загрузки");
   }
 }
 
-function renderChatMessage(message) {
-  const container = $("chatMessages");
-  if (!container || !message) return;
-
-  if (container.querySelector(".empty-cell")) {
-    container.replaceChildren();
-  }
-
-  if (message.id && container.querySelector(`[data-message-id="${CSS.escape(String(message.id))}"]`)) {
-    return;
-  }
-
-  const item = document.createElement("article");
-  item.className = "chat-message";
-
-  if (currentUser && message.user_id === currentUser.id) {
-    item.classList.add("mine");
-  }
-
-  if (message.id !== undefined && message.id !== null) {
-    item.dataset.messageId = String(message.id);
-  }
-
-  const author = document.createElement("span");
-  author.className = "chat-author";
-  author.textContent = message.user_email || "Пользователь";
-
-  const body = document.createElement("p");
-  body.textContent = message.message || "";
-
-  const time = document.createElement("span");
-  time.className = "chat-time";
-
-  const date = message.created_at ? new Date(message.created_at) : new Date();
-  time.textContent = date.toLocaleString();
-
-  item.append(author, body, time);
-  container.appendChild(item);
-
-  container.scrollTop = container.scrollHeight;
-}
-
-async function sendChatMessage(event) {
-  event.preventDefault();
-
-  if (!supabaseClient || !currentUser) return;
-
-  const input = $("chatInput");
-  const button = $("chatSendButton");
-  const message = input?.value.trim();
-
-  if (!message) return;
-
-  if (message.length > 500) {
-    setMessage("chatNotice", "Максимальная длина сообщения — 500 символов.", true);
-    return;
-  }
-
-  if (button) button.disabled = true;
+async function stopChat() {
+  if (!chatChannel || !supabaseClient) return;
 
   try {
-    const { error } = await supabaseClient
-      .from("chat_messages")
-      .insert({
-        user_id: currentUser.id,
-        user_email: currentUser.email || "Пользователь",
-        message
-      });
-
-    if (error) throw error;
-
-    input.value = "";
-    setMessage("chatNotice", "");
-
+    await supabaseClient.removeChannel(chatChannel);
   } catch (error) {
-    console.error("Chat send error:", error);
-    setMessage("chatNotice", "Не удалось отправить сообщение: " + error.message, true);
-  } finally {
-    if (button) button.disabled = false;
+    console.warn("Chat disconnect:", error);
+  }
+
+  chatChannel = null;
+}
+
+/* ================= AUTO REFRESH ================= */
+
+function startMarketRefresh() {
+  stopMarketRefresh();
+
+  marketTimer = setInterval(() => {
+    if (!currentUser) return;
+
+    loadAllTickers();
+
+    if (chart && document.querySelector("#page-charts")?.classList.contains("active")) {
+      loadLatestCandle();
+    }
+  }, 15000);
+}
+
+function stopMarketRefresh() {
+  if (marketTimer) {
+    clearInterval(marketTimer);
+    marketTimer = null;
   }
 }
 
-/* ---------------- USER SETTINGS ---------------- */
-
-async function loadUserSettings() {
-  if (!supabaseClient || !currentUser) return;
+async function loadLatestCandle() {
+  if (!chart || !candleSeries) return;
 
   try {
-    const { data, error } = await supabaseClient
-      .from("user_data")
-      .select("settings")
-      .eq("id", currentUser.id)
-      .maybeSingle();
+    const params = new URLSearchParams({
+      symbol: currentCoin.symbol,
+      interval: currentInterval,
+      limit: "2"
+    });
 
-    if (error) throw error;
+    const data = await apiRequest(`/klines?${params.toString()}`);
 
-    if (data && data.settings && typeof data.settings === "object") {
-      userSettings = {
-        ...userSettings,
-        ...data.settings
-      };
+    if (!Array.isArray(data) || !data.length) return;
+
+    const item = data[data.length - 1];
+
+    const candle = {
+      time: Math.floor(Number(item[0]) / 1000),
+      open: Number(item[1]),
+      high: Number(item[2]),
+      low: Number(item[3]),
+      close: Number(item[4]),
+      volume: Number(item[5])
+    };
+
+    candleSeries.update(candle);
+
+    volumeSeries.update({
+      time: candle.time,
+      value: candle.volume,
+      color: candle.close >= candle.open
+        ? "rgba(32,201,151,.45)"
+        : "rgba(240,108,118,.45)"
+    });
+
+    if (candles.length && candles[candles.length - 1].time === candle.time) {
+      candles[candles.length - 1] = candle;
+    } else {
+      candles.push(candle);
     }
 
+    updateIndicators();
+    updateInformation();
   } catch (error) {
-    console.warn("Settings load error:", error);
-  }
-
-  const localTheme = localStorage.getItem("riteil_theme");
-
-  if (localTheme === "dark" || localTheme === "light") {
-    userSettings.theme = localTheme;
-  }
-
-  if ($("themeSelect")) {
-    $("themeSelect").value = userSettings.theme;
+    console.warn("Latest candle refresh:", error);
   }
 }
 
-async function saveUserSettings() {
-  const selectedTheme = $("themeSelect")?.value || "dark";
+/* ================= INITIALIZE ================= */
 
-  userSettings.theme = selectedTheme;
-  localStorage.setItem("riteil_theme", selectedTheme);
-  applyTheme();
-
-  if (!supabaseClient || !currentUser) {
-    setMessage("saveStatus", "Настройки сохранены на этом устройстве.");
-    return;
-  }
-
-  try {
-    const { error } = await supabaseClient
-      .from("user_data")
-      .upsert({
-        id: currentUser.id,
-        settings: userSettings
-      }, {
-        onConflict: "id"
-      });
-
-    if (error) throw error;
-
-    setMessage("saveStatus", "Настройки сохранены.");
-
-  } catch (error) {
-    console.error("Settings save error:", error);
-    setMessage(
-      "saveStatus",
-      "Тема сохранена на устройстве, но облачное сохранение недоступно.",
-      true
-    );
-  }
-}
-
-function applyTheme() {
-  document.body.classList.toggle(
-    "light-theme",
-    userSettings.theme === "light"
-  );
-
-  if (chart) {
-    const light = userSettings.theme === "light";
-
-    chart.applyOptions({
-      layout: {
-        background: { color: light ? "#ffffff" : "#0e1725" },
-        textColor: light ? "#5c6b80" : "#9aabc0"
-      },
-      grid: {
-        vertLines: { color: light ? "#e7edf5" : "#1b2a3d" },
-        horzLines: { color: light ? "#e7edf5" : "#1b2a3d" }
-      },
-      rightPriceScale: {
-        borderColor: light ? "#dce3ed" : "#30445d"
-      },
-      timeScale: {
-        borderColor: light ? "#dce3ed" : "#30445d"
-      }
-    });
-  }
-}
-
-/* ---------------- EVENT LISTENERS ---------------- */
-
-function initializeEvents() {
-  $("googleLoginButton")?.addEventListener("click", loginWithGoogle);
-  $("logoutButton")?.addEventListener("click", logout);
-
-  $("refreshMarket")?.addEventListener("click", refreshMarket);
-  $("refreshScanner")?.addEventListener("click", refreshMarket);
-
-  $("addWatchlistButton")?.addEventListener("click", () => {
-    const input = $("marketSearch");
-    if (!input) return;
-
-    addToWatchlist(input.value);
-    input.value = "";
-  });
-
-  $("marketSearch")?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      $("addWatchlistButton")?.click();
-    }
-  });
-
-  $("saveSettingsButton")?.addEventListener("click", saveUserSettings);
-
-  $("themeSelect")?.addEventListener("change", () => {
-    userSettings.theme = $("themeSelect").value;
-    applyTheme();
-  });
-
-  $("chatForm")?.addEventListener("submit", sendChatMessage);
-
-  document.querySelectorAll("[data-timeframe]").forEach((button) => {
-    button.addEventListener("click", () => {
-      document.querySelectorAll("[data-timeframe]").forEach((item) => {
-        item.classList.remove("active");
-      });
-
-      button.classList.add("active");
-      currentInterval = button.dataset.timeframe;
-      loadChart();
-    });
-  });
-
-  $("smaButton")?.addEventListener("click", () => {
-    indicators.sma = !indicators.sma;
-    $("smaButton").classList.toggle("active", indicators.sma);
-    applyIndicatorVisibility();
-  });
-
-  $("emaButton")?.addEventListener("click", () => {
-    indicators.ema = !indicators.ema;
-    $("emaButton").classList.toggle("active", indicators.ema);
-    applyIndicatorVisibility();
-  });
-
-  $("bbButton")?.addEventListener("click", () => {
-    indicators.bb = !indicators.bb;
-    $("bbButton").classList.toggle("active", indicators.bb);
-    applyIndicatorVisibility();
-  });
-
-  $("volumeButton")?.addEventListener("click", () => {
-    indicators.volume = !indicators.volume;
-    $("volumeButton").classList.toggle("active", indicators.volume);
-    applyIndicatorVisibility();
-  });
-
-  document.querySelectorAll("[data-drawing]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const type = button.dataset.drawing;
-
-      document.querySelectorAll("[data-drawing]").forEach((item) => {
-        item.classList.remove("active");
-      });
-
-      button.classList.add("active");
-
-      const messages = {
-        cursor: "Выбран режим курсора.",
-        horizontal: "Режим горизонтальной линии: интерактивное рисование пока не включено.",
-        trend: "Режим линии тренда: интерактивное рисование пока не включено."
-      };
-
-      setText("drawingHint", messages[type] || "Инструмент выбран.");
-    });
-  });
-
-  $("clearButton")?.addEventListener("click", () => {
-    setText(
-      "drawingHint",
-      "На графике нет сохранённых пользовательских рисунков."
-    );
-  });
-}
-
-/* ---------------- START ---------------- */
-
-document.addEventListener("DOMContentLoaded", () => {
-  initializeEvents();
-  startApplication();
-});
+document.addEventListener("DOMContentLoaded", startApplication);
