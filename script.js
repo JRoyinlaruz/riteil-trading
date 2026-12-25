@@ -1,146 +1,81 @@
 
 /* =========================================================
-   RITEIL TRADING V9.2
-   MARKET INTELLIGENCE TERMINAL
-   SUPABASE + BINANCE + LIGHTWEIGHT CHARTS
+   RITEIL TRADING BETA 10.0
+   Market Intelligence Terminal
    ========================================================= */
 
+"use strict";
+
 (() => {
-    "use strict";
-
-    // Prevent duplicate initialization if script.js is loaded twice.
-    if (window.__RITEIL_V92_INITIALIZED__) {
-        console.warn("RITEIL: script already initialized.");
-        return;
-    }
-
-    window.__RITEIL_V92_INITIALIZED__ = true;
-
-    /* =====================================================
-       CONFIGURATION
-       ===================================================== */
-
     const CONFIG = {
         SUPABASE_URL: "https://avnbuowbqnezslwercvo.supabase.co",
 
-        // Use your Supabase publishable key here.
+        // Только публичный publishable key.
         SUPABASE_KEY: "sb_publishable_bCy1Ze8u_PjeaYabAUvRPQ_zvT1v-YP",
 
         BINANCE_API: "https://data-api.binance.vision/api/v3",
 
         DEFAULT_SYMBOL: "BTCUSDT",
-        DEFAULT_INTERVAL: "1h",
-        DEFAULT_LIMIT: 200,
+        DEFAULT_INTERVAL: "1m",
 
-        CHAT_LIMIT: 100,
-        MAX_MESSAGE_LENGTH: 1000,
-
-        REFRESH_INTERVAL: 30000
-    };
-
-    /* =====================================================
-       SUPABASE CLIENT
-       ===================================================== */
-
-    let supabaseClient = null;
-
-    if (window.supabase && typeof window.supabase.createClient === "function") {
-        try {
-            supabaseClient = window.supabase.createClient(
-                CONFIG.SUPABASE_URL,
-                CONFIG.SUPABASE_KEY
-            );
-        } catch (error) {
-            console.error("Supabase initialization failed:", error);
-        }
-    } else {
-        console.error("Supabase library is missing from index.html.");
-    }
-
-    /* =====================================================
-       APPLICATION STATE
-       ===================================================== */
-
-    const state = {
-        user: null,
-        profile: null,
-
-        symbol: CONFIG.DEFAULT_SYMBOL,
-        interval: CONFIG.DEFAULT_INTERVAL,
-
-        candles: [],
-        ticker: null,
-
-        chart: null,
-        candleSeries: null,
-        volumeSeries: null,
-
-        realtimeChannel: null,
-
-        watchlist: [
+        WATCHLIST: [
             "BTCUSDT",
             "ETHUSDT",
             "BNBUSDT",
             "SOLUSDT",
-            "XRPUSDT"
-        ],
-
-        settings: {},
-        drawings: [],
-
-        currentPage: "dashboard",
-        marketTimer: null,
-        chatLoading: false
+            "XRPUSDT",
+            "ADAUSDT"
+        ]
     };
 
-    /* =====================================================
-       DOM HELPERS
-       ===================================================== */
+    const state = {
+        user: null,
+        session: null,
+        currentPage: "dashboard",
+        symbol: CONFIG.DEFAULT_SYMBOL,
+        interval: CONFIG.DEFAULT_INTERVAL,
 
-    const $ = (selector) => document.querySelector(selector);
+        watchlist: ["BTCUSDT", "ETHUSDT"],
+        marketData: [],
+        chartData: [],
 
-    const byId = (id) => document.getElementById(id);
+        mainChart: null,
+        dashboardChart: null,
+        candleSeries: null,
+        dashboardSeries: null,
 
-    function setText(id, value) {
-        const element = byId(id);
-        if (element) element.textContent = value ?? "";
-    }
+        smaSeries: null,
+        emaSeries: null,
+        bollingerUpper: null,
+        bollingerLower: null,
 
-    function setHTML(id, value) {
-        const element = byId(id);
-        if (element) element.innerHTML = value ?? "";
-    }
+        rsiChart: null,
+        macdChart: null,
 
-    function show(element) {
-        if (element) element.classList.remove("hidden");
-    }
+        realtimeChannel: null,
+        chatSubscription: null,
 
-    function hide(element) {
-        if (element) element.classList.add("hidden");
-    }
+        initialized: false,
+        loading: false,
+        lastPrice: null
+    };
 
-    function escapeHTML(value) {
-        return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        })[character]);
-    }
+    let db = null;
 
-    function formatPrice(value) {
+    const $ = (id) => document.getElementById(id);
+
+    const formatPrice = (value) => {
         const number = Number(value);
 
         if (!Number.isFinite(number)) return "--";
 
         return new Intl.NumberFormat("en-US", {
             minimumFractionDigits: 2,
-            maximumFractionDigits: number >= 1000 ? 2 : 6
+            maximumFractionDigits: 2
         }).format(number);
-    }
+    };
 
-    function formatCompact(value) {
+    const formatCompact = (value) => {
         const number = Number(value);
 
         if (!Number.isFinite(number)) return "--";
@@ -149,573 +84,626 @@
             notation: "compact",
             maximumFractionDigits: 2
         }).format(number);
-    }
+    };
 
-    function formatPercent(value) {
-        const number = Number(value);
+    const escapeHTML = (value) => {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[char]);
+    };
 
-        if (!Number.isFinite(number)) return "--";
+    const setText = (id, value) => {
+        const element = $(id);
+        if (element) element.textContent = value;
+    };
 
-        return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
-    }
+    const setHTML = (id, value) => {
+        const element = $(id);
+        if (element) element.innerHTML = value;
+    };
 
-    function formatTime(timestamp) {
-        if (!timestamp) return "--";
+    const showMessage = (id, message, type = "") => {
+        const element = $(id);
+        if (!element) return;
 
-        return new Date(timestamp).toLocaleString();
-    }
+        element.textContent = message;
+        element.className = type;
+    };
 
-    function notify(message, type = "info") {
-        console.log(`[RITEIL ${type.toUpperCase()}]`, message);
+    const setStatus = (message, online = false) => {
+        setText("connectionStatus", message);
 
-        const notice =
-            byId("authMessage") ||
-            byId("chatNotice") ||
-            byId("notification");
+        const dot = $("connectionDot");
 
-        if (!notice) return;
-
-        notice.textContent = message;
-        notice.dataset.type = type;
-
-        notice.classList.remove("hidden");
-
-        window.setTimeout(() => {
-            notice.classList.add("hidden");
-        }, 4000);
-    }
-
-    function setButtonLoading(button, loading, loadingText = "Loading...") {
-        if (!button) return;
-
-        if (loading) {
-            button.dataset.originalText = button.textContent;
-            button.textContent = loadingText;
-            button.disabled = true;
-        } else {
-            button.textContent =
-                button.dataset.originalText || button.textContent;
-
-            button.disabled = false;
+        if (dot) {
+            dot.classList.toggle("online", online);
+            dot.classList.toggle("offline", !online);
         }
-    }
+    };
+
+    const setSaveStatus = (message) => {
+        setText("saveStatus", message);
+        setText("settingsSyncStatus", message);
+    };
 
     /* =====================================================
-       API HELPERS
+       INITIALIZATION
        ===================================================== */
 
-    async function apiGet(endpoint) {
-        const response = await fetch(endpoint, {
-            method: "GET",
-            headers: {
-                "Accept": "application/json"
-            }
-        });
+    async function init() {
+        if (state.initialized) return;
 
-        if (!response.ok) {
-            throw new Error(`API error: ${response.status}`);
+        state.initialized = true;
+
+        bindNavigation();
+        bindAuthentication();
+        bindCharts();
+        bindWatchlist();
+        bindScanner();
+        bindChat();
+        bindSettings();
+        bindMarketControls();
+
+        updateClock();
+
+        setInterval(updateClock, 1000);
+
+        if (!window.supabase?.createClient) {
+            showMessage(
+                "authMessage",
+                "Не удалось загрузить библиотеку Supabase."
+            );
+            return;
         }
 
-        return response.json();
+        try {
+            db = window.supabase.createClient(
+                CONFIG.SUPABASE_URL,
+                CONFIG.SUPABASE_KEY,
+                {
+                    auth: {
+                        persistSession: true,
+                        autoRefreshToken: true,
+                        detectSessionInUrl: true
+                    }
+                }
+            );
+
+            const { data, error } = await db.auth.getSession();
+
+            if (error) throw error;
+
+            if (data.session) {
+                await openApplication(data.session);
+            } else {
+                showAuthScreen();
+            }
+
+            db.auth.onAuthStateChange((event, session) => {
+                if (session && !state.user) {
+                    setTimeout(() => {
+                        openApplication(session).catch(console.error);
+                    }, 0);
+                }
+
+                if (!session && state.user) {
+                    closeApplication();
+                }
+            });
+
+        } catch (error) {
+            console.error("Supabase initialization:", error);
+
+            showMessage(
+                "authMessage",
+                "Ошибка подключения: " + error.message
+            );
+        }
+
+        loadPublicMarket();
     }
 
-    async function getKlines(symbol, interval, limit = CONFIG.DEFAULT_LIMIT) {
-        const url = new URL(`${CONFIG.BINANCE_API}/klines`);
-
-        url.searchParams.set("symbol", symbol);
-        url.searchParams.set("interval", interval);
-        url.searchParams.set("limit", String(limit));
-
-        const data = await apiGet(url);
-
-        return data.map((candle) => ({
-            time: Math.floor(Number(candle[0]) / 1000),
-            open: Number(candle[1]),
-            high: Number(candle[2]),
-            low: Number(candle[3]),
-            close: Number(candle[4]),
-            volume: Number(candle[5])
-        }));
-    }
-
-    async function getTicker(symbol) {
-        const url = new URL(`${CONFIG.BINANCE_API}/ticker/24hr`);
-
-        url.searchParams.set("symbol", symbol);
-
-        return apiGet(url);
-    }
-
-    async function getOrderBook(symbol) {
-        const url = new URL(`${CONFIG.BINANCE_API}/depth`);
-
-        url.searchParams.set("symbol", symbol);
-        url.searchParams.set("limit", "10");
-
-        return apiGet(url);
-    }
-
-    async function getRecentTrades(symbol) {
-        const url = new URL(`${CONFIG.BINANCE_API}/trades`);
-
-        url.searchParams.set("symbol", symbol);
-        url.searchParams.set("limit", "10");
-
-        return apiGet(url);
+    function showAuthScreen() {
+        $("authScreen")?.classList.remove("hidden");
+        $("appShell")?.classList.add("hidden");
     }
 
     /* =====================================================
        AUTHENTICATION
        ===================================================== */
 
-    async function signInWithGoogle() {
-        if (!supabaseClient) {
-            notify("Supabase is not initialized.", "error");
-            return;
-        }
+    function bindAuthentication() {
+        $("googleLoginButton")?.addEventListener("click", loginGoogle);
 
-        const button = byId("googleLoginButton");
+        $("logoutButton")?.addEventListener("click", logout);
+    }
+
+    async function loginGoogle() {
+        if (!db) return;
 
         try {
-            setButtonLoading(button, true, "Connecting...");
+            showMessage("authMessage", "Перенаправление в Google...");
 
-            const { error } = await supabaseClient.auth.signInWithOAuth({
+            const { error } = await db.auth.signInWithOAuth({
                 provider: "google",
                 options: {
-                    redirectTo: window.location.origin + window.location.pathname
+                    redirectTo: window.location.origin +
+                        window.location.pathname
                 }
             });
 
             if (error) throw error;
 
         } catch (error) {
-            console.error("Google login error:", error);
-            notify(error.message || "Google login failed.", "error");
-            setButtonLoading(button, false);
+            console.error("Google login:", error);
+
+            showMessage(
+                "authMessage",
+                "Ошибка входа: " + error.message
+            );
         }
     }
 
-    async function signOut() {
-        if (!supabaseClient) return;
-
-        const { error } = await supabaseClient.auth.signOut();
-
-        if (error) {
-            console.error("Sign out error:", error);
-            notify(error.message, "error");
-            return;
-        }
-
-        state.user = null;
-        state.profile = null;
-
-        window.location.reload();
-    }
-
-    async function checkExistingSession() {
-        if (!supabaseClient) {
-            showAuthScreen();
-            return;
-        }
+    async function logout() {
+        if (!db) return;
 
         try {
-            const { data, error } = await supabaseClient.auth.getSession();
+            const { error } = await db.auth.signOut();
 
             if (error) throw error;
 
-            state.user = data.session?.user || null;
-
-            if (state.user) {
-                await openApplication();
-            } else {
-                showAuthScreen();
-            }
-
-            supabaseClient.auth.onAuthStateChange((event, session) => {
-                if (event === "SIGNED_OUT") {
-                    state.user = null;
-                    showAuthScreen();
-                }
-
-                if (event === "SIGNED_IN" && session?.user) {
-                    state.user = session.user;
-                    openApplication().catch(console.error);
-                }
-            });
+            closeApplication();
 
         } catch (error) {
-            console.error("Session check error:", error);
-            showAuthScreen();
+            console.error("Logout:", error);
         }
     }
 
-    function showAuthScreen() {
-        show(byId("authScreen"));
-        hide(byId("appShell"));
-    }
+    async function openApplication(session) {
+        if (!session?.user) return;
 
-    async function openApplication() {
-        if (!state.user) return;
+        state.session = session;
+        state.user = session.user;
 
-        hide(byId("authScreen"));
-        show(byId("appShell"));
+        $("authScreen")?.classList.add("hidden");
+        $("appShell")?.classList.remove("hidden");
 
-        updateProfileUI();
+        setText("userEmail", state.user.email || "Пользователь");
+        setText("profileEmail", state.user.email || "—");
 
-        await loadCloudSettings();
-        await initializeChart();
+        setStatus("Подключено", true);
 
-        await loadMarketData();
-        await loadWatchlist();
-        await loadChatMessages();
+        await loadSettings();
+
+        await loadDashboard();
+
+        await loadChat();
 
         subscribeToChat();
 
         startMarketRefresh();
 
-        console.log("RITEIL TRADING V9.2 initialized.");
+        navigate("dashboard");
     }
 
-    /* =====================================================
-       PROFILE
-       ===================================================== */
+    function closeApplication() {
+        state.user = null;
+        state.session = null;
 
-    function updateProfileUI() {
-        const user = state.user;
-
-        if (!user) return;
-
-        const name =
-            user.user_metadata?.full_name ||
-            user.user_metadata?.name ||
-            user.email?.split("@")[0] ||
-            "User";
-
-        const email = user.email || "";
-
-        setText("profileName", name);
-        setText("profileEmail", email);
-        setText("userName", name);
-        setText("userEmail", email);
-
-        const avatar = user.user_metadata?.avatar_url;
-
-        const avatarElement = byId("profileAvatar");
-
-        if (avatarElement && avatar) {
-            avatarElement.src = avatar;
+        if (state.chatSubscription) {
+            db?.removeChannel(state.chatSubscription);
+            state.chatSubscription = null;
         }
-    }
 
-    /* =====================================================
-       CLOUD SETTINGS
-       ===================================================== */
-
-    async function loadCloudSettings() {
-        if (!supabaseClient || !state.user) return;
-
-        try {
-            const { data, error } = await supabaseClient
-                .from("user_data")
-                .select("settings,drawings")
-                .eq("user_id", state.user.id)
-                .maybeSingle();
-
-            if (error) throw error;
-
-            if (data) {
-                state.settings = data.settings || {};
-                state.drawings = Array.isArray(data.drawings)
-                    ? data.drawings
-                    : [];
-
-                applySettings();
-            }
-
-        } catch (error) {
-            console.error("Cloud settings error:", error);
+        if (state.realtimeChannel) {
+            db?.removeChannel(state.realtimeChannel);
+            state.realtimeChannel = null;
         }
-    }
 
-    async function saveCloudSettings() {
-        if (!supabaseClient || !state.user) return;
+        $("appShell")?.classList.add("hidden");
+        $("authScreen")?.classList.remove("hidden");
 
-        try {
-            const payload = {
-                user_id: state.user.id,
-                settings: state.settings,
-                drawings: state.drawings,
-                updated_at: new Date().toISOString()
-            };
-
-            const { error } = await supabaseClient
-                .from("user_data")
-                .upsert(payload, {
-                    onConflict: "user_id"
-                });
-
-            if (error) throw error;
-
-            notify("Settings saved.", "success");
-
-        } catch (error) {
-            console.error("Save settings error:", error);
-            notify("Could not save settings: " + error.message, "error");
-        }
-    }
-
-    function applySettings() {
-        const theme = state.settings.theme || "dark";
-
-        document.documentElement.dataset.theme = theme;
-
-        const themeSelect = byId("themeSelect");
-
-        if (themeSelect) {
-            themeSelect.value = theme;
-        }
+        setStatus("Не подключено", false);
     }
 
     /* =====================================================
        NAVIGATION
        ===================================================== */
 
-    function openPage(pageName) {
-        state.currentPage = pageName;
+    const PAGE_NAMES = {
+        dashboard: "Обзор",
+        charts: "Графики",
+        scanner: "Сканер",
+        watchlist: "Избранное",
+        orderbook: "Стакан",
+        market: "Рынок",
+        chat: "Чат",
+        settings: "Настройки"
+    };
 
-        document.querySelectorAll("[data-page]").forEach((page) => {
-            page.classList.toggle(
-                "active",
-                page.dataset.page === pageName
-            );
+    function bindNavigation() {
+        document.querySelectorAll("[data-page]").forEach(button => {
+            button.addEventListener("click", () => {
+                navigate(button.dataset.page);
+            });
         });
 
-        document.querySelectorAll("[data-nav]").forEach((button) => {
+        document.querySelectorAll("[data-open-page]").forEach(button => {
+            button.addEventListener("click", () => {
+                navigate(button.dataset.openPage);
+            });
+        });
+    }
+
+    function navigate(page) {
+        if (!PAGE_NAMES[page]) return;
+
+        state.currentPage = page;
+
+        document.querySelectorAll(".page").forEach(section => {
+            section.classList.remove("active");
+        });
+
+        $("page-" + page)?.classList.add("active");
+
+        document.querySelectorAll("[data-page]").forEach(button => {
             button.classList.toggle(
                 "active",
-                button.dataset.nav === pageName
+                button.dataset.page === page
             );
         });
 
-        if (pageName === "charts") {
-            window.setTimeout(() => {
-                if (state.chart) {
-                    const container = byId("chart");
+        setText("pageTitle", PAGE_NAMES[page]);
 
-                    if (container) {
-                        state.chart.applyOptions({
-                            width: container.clientWidth,
-                            height: container.clientHeight || 420
-                        });
-                    }
-                }
+        if (page === "charts") {
+            setTimeout(() => {
+                resizeCharts();
+                loadMainChart();
             }, 50);
         }
 
-        if (pageName === "scanner") {
-            runScanner();
-        }
-
-        if (pageName === "chat") {
-            loadChatMessages();
-        }
+        if (page === "scanner") loadScanner();
+        if (page === "watchlist") renderWatchlist();
+        if (page === "orderbook") loadOrderbook();
+        if (page === "market") loadMarketTable();
+        if (page === "chat") loadChat();
     }
 
     /* =====================================================
-       CHART INITIALIZATION
+       BINANCE API
        ===================================================== */
 
-    async function initializeChart() {
-        const container = byId("chart");
+    async function api(path) {
+        const response = await fetch(CONFIG.BINANCE_API + path, {
+            cache: "no-store"
+        });
 
-        if (!container) {
-            console.warn("Chart container #chart not found.");
-            return;
+        if (!response.ok) {
+            throw new Error(
+                "Binance API error: " + response.status
+            );
         }
 
-        if (!window.LightweightCharts) {
-            console.error("Lightweight Charts library is missing.");
-            return;
+        return response.json();
+    }
+
+    async function getTicker(symbol) {
+        return api("/ticker/24hr?symbol=" + encodeURIComponent(symbol));
+    }
+
+    async function getKlines(symbol, interval, limit = 300) {
+        return api(
+            "/klines?symbol=" +
+            encodeURIComponent(symbol) +
+            "&interval=" +
+            encodeURIComponent(interval) +
+            "&limit=" +
+            limit
+        );
+    }
+
+    /* =====================================================
+       PUBLIC MARKET
+       ===================================================== */
+
+    async function loadPublicMarket() {
+        try {
+            const [btc, eth] = await Promise.all([
+                getTicker("BTCUSDT"),
+                getTicker("ETHUSDT")
+            ]);
+
+            renderTicker("btc", btc);
+            renderTicker("eth", eth);
+
+            setStatus("Рынок доступен", true);
+
+        } catch (error) {
+            console.error("Public market:", error);
+            setStatus("Ошибка рынка", false);
+        }
+    }
+
+    function renderTicker(prefix, ticker) {
+        setText(
+            prefix + "Price",
+            "$" + formatPrice(ticker.lastPrice)
+        );
+
+        const change = Number(ticker.priceChangePercent);
+        const element = $(prefix + "Change");
+
+        if (element) {
+            element.textContent =
+                (change >= 0 ? "+" : "") +
+                change.toFixed(2) + "%";
+
+            element.className =
+                "stat-change " +
+                (change >= 0 ? "positive-text" : "negative-text");
+        }
+    }
+
+    function startMarketRefresh() {
+        loadPublicMarket();
+
+        if (state.marketTimer) {
+            clearInterval(state.marketTimer);
         }
 
-        if (state.chart) {
-            try {
-                state.chart.remove();
-            } catch (error) {
-                console.warn("Previous chart cleanup:", error);
+        state.marketTimer = setInterval(() => {
+            loadPublicMarket();
+
+            if (state.currentPage === "dashboard") {
+                loadDashboard();
             }
+        }, 30000);
+    }
+
+    /* =====================================================
+       DASHBOARD
+       ===================================================== */
+
+    async function loadDashboard() {
+        try {
+            const [ticker, chartData, trades] = await Promise.all([
+                getTicker("BTCUSDT"),
+                getKlines("BTCUSDT", "1h", 100),
+                api("/trades?symbol=BTCUSDT&limit=10")
+            ]);
+
+            setText(
+                "marketVolume",
+                "$" + formatCompact(ticker.quoteVolume)
+            );
+
+            setText("marketStatus", "LIVE");
+
+            renderDashboardChart(chartData);
+            renderTrades(trades);
+
+        } catch (error) {
+            console.error("Dashboard:", error);
         }
 
-        state.chart = LightweightCharts.createChart(container, {
-            width: container.clientWidth,
-            height: container.clientHeight || 420,
+        renderDashboardWatchlist();
+    }
+
+    function renderTrades(trades) {
+        const rows = trades.map(trade => {
+            const buy = !trade.isBuyerMaker;
+
+            return `
+                <tr>
+                    <td>$${formatPrice(trade.price)}</td>
+                    <td>${Number(trade.qty).toFixed(5)}</td>
+                    <td class="${buy ? "positive-text" : "negative-text"}">
+                        ${buy ? "BUY" : "SELL"}
+                    </td>
+                    <td>${new Date(trade.time).toLocaleTimeString()}</td>
+                </tr>
+            `;
+        }).join("");
+
+        setHTML("recentTrades", rows || `
+            <tr><td colspan="4">Нет данных</td></tr>
+        `);
+    }
+
+    /* =====================================================
+       CHARTS
+       ===================================================== */
+
+    function bindCharts() {
+        $("chartSymbol")?.addEventListener("change", event => {
+            state.symbol = event.target.value;
+            loadMainChart();
+        });
+
+        document.querySelectorAll("[data-interval]").forEach(button => {
+            button.addEventListener("click", () => {
+                state.interval = button.dataset.interval;
+
+                document.querySelectorAll("[data-interval]").forEach(item => {
+                    item.classList.toggle(
+                        "active",
+                        item.dataset.interval === state.interval
+                    );
+                });
+
+                loadMainChart();
+            });
+        });
+
+        ["smaToggle", "emaToggle", "bollingerToggle"].forEach(id => {
+            $(id)?.addEventListener("change", updateIndicators);
+        });
+
+        $("refreshButton")?.addEventListener("click", () => {
+            loadPublicMarket();
+            loadDashboard();
+
+            if (state.currentPage === "charts") {
+                loadMainChart();
+            }
+        });
+    }
+
+    function createChart(container, height = 400) {
+        if (!container || !window.LightweightCharts) return null;
+
+        return LightweightCharts.createChart(container, {
+            width: Math.max(container.clientWidth, 300),
+            height,
 
             layout: {
-                background: {
-                    color: "transparent"
-                },
-                textColor: "#aab8ca"
+                background: { color: "#0e1725" },
+                textColor: "#9aabc0"
             },
 
             grid: {
-                vertLines: {
-                    color: "rgba(120,140,170,0.08)"
-                },
-                horzLines: {
-                    color: "rgba(120,140,170,0.08)"
-                }
-            },
-
-            crosshair: {
-                mode: LightweightCharts.CrosshairMode.Normal
+                vertLines: { color: "#19283b" },
+                horzLines: { color: "#19283b" }
             },
 
             rightPriceScale: {
-                borderColor: "rgba(120,140,170,0.2)"
+                borderColor: "#243449"
             },
 
             timeScale: {
-                borderColor: "rgba(120,140,170,0.2)",
+                borderColor: "#243449",
                 timeVisible: true,
                 secondsVisible: false
             },
 
-            handleScroll: true,
-            handleScale: true
-        });
-
-        state.candleSeries = state.chart.addCandlestickSeries({
-            upColor: "#16c784",
-            downColor: "#ea3943",
-            borderUpColor: "#16c784",
-            borderDownColor: "#ea3943",
-            wickUpColor: "#16c784",
-            wickDownColor: "#ea3943"
-        });
-
-        state.volumeSeries = state.chart.addHistogramSeries({
-            priceFormat: {
-                type: "volume"
-            },
-
-            priceScaleId: "",
-
-            scaleMargins: {
-                top: 0.85,
-                bottom: 0
+            crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal
             }
         });
+    }
 
-        state.chart.timeScale().fitContent();
+    function initializeCharts() {
+        if (!window.LightweightCharts) return;
 
-        if ("ResizeObserver" in window) {
-            const observer = new ResizeObserver(() => {
-                if (!state.chart || !container.isConnected) return;
+        const main = $("mainChart");
+        const dashboard = $("dashboardChart");
 
-                state.chart.applyOptions({
-                    width: container.clientWidth,
-                    height: container.clientHeight || 420
+        if (main && !state.mainChart) {
+            state.mainChart = createChart(main, 440);
+
+            state.candleSeries =
+                state.mainChart.addCandlestickSeries({
+                    upColor: "#20c997",
+                    downColor: "#ff5c70",
+                    borderUpColor: "#20c997",
+                    borderDownColor: "#ff5c70",
+                    wickUpColor: "#20c997",
+                    wickDownColor: "#ff5c70"
                 });
+
+            state.smaSeries = state.mainChart.addLineSeries({
+                color: "#f5c451",
+                lineWidth: 2,
+                visible: false
             });
 
-            observer.observe(container);
+            state.emaSeries = state.mainChart.addLineSeries({
+                color: "#58a6ff",
+                lineWidth: 2,
+                visible: false
+            });
+
+            state.bollingerUpper = state.mainChart.addLineSeries({
+                color: "#9b8cff",
+                lineWidth: 1,
+                visible: false
+            });
+
+            state.bollingerLower = state.mainChart.addLineSeries({
+                color: "#9b8cff",
+                lineWidth: 1,
+                visible: false
+            });
+        }
+
+        if (dashboard && !state.dashboardChart) {
+            state.dashboardChart = createChart(dashboard, 300);
+
+            state.dashboardSeries =
+                state.dashboardChart.addAreaSeries({
+                    lineColor: "#20c997",
+                    topColor: "rgba(32,201,151,0.25)",
+                    bottomColor: "rgba(32,201,151,0.01)",
+                    lineWidth: 2
+                });
         }
     }
 
-    /* =====================================================
-       CHART DATA
-       ===================================================== */
+    async function loadMainChart() {
+        initializeCharts();
 
-    async function loadChartData() {
         if (!state.candleSeries) return;
 
         try {
-            const candles = await getKlines(
+            const raw = await getKlines(
                 state.symbol,
                 state.interval,
-                CONFIG.DEFAULT_LIMIT
+                300
             );
 
-            state.candles = candles;
+            state.chartData = raw.map(item => ({
+                time: Math.floor(item[0] / 1000),
+                open: Number(item[1]),
+                high: Number(item[2]),
+                low: Number(item[3]),
+                close: Number(item[4]),
+                volume: Number(item[5])
+            }));
 
-            state.candleSeries.setData(
-                candles.map((candle) => ({
-                    time: candle.time,
-                    open: candle.open,
-                    high: candle.high,
-                    low: candle.low,
-                    close: candle.close
-                }))
+            state.candleSeries.setData(state.chartData);
+
+            state.lastPrice =
+                state.chartData[state.chartData.length - 1]?.close;
+
+            setText(
+                "chartCurrentPrice",
+                "$" + formatPrice(state.lastPrice)
             );
 
-            state.volumeSeries.setData(
-                candles.map((candle) => ({
-                    time: candle.time,
-                    value: candle.volume,
-                    color: candle.close >= candle.open
-                        ? "rgba(22,199,132,0.35)"
-                        : "rgba(234,57,67,0.35)"
-                }))
-            );
+            state.mainChart.timeScale().fitContent();
 
-            updateChartInformation();
+            updateIndicators();
 
         } catch (error) {
-            console.error("Chart data error:", error);
-            notify("Unable to load chart data.", "error");
+            console.error("Main chart:", error);
         }
     }
 
-    function updateChartInformation() {
-        if (!state.candles.length) return;
+    function renderDashboardChart(raw) {
+        initializeCharts();
 
-        const last = state.candles[state.candles.length - 1];
+        if (!state.dashboardSeries) return;
 
-        setText("chartPrice", formatPrice(last.close));
-        setText("chartOpen", formatPrice(last.open));
-        setText("chartHigh", formatPrice(last.high));
-        setText("chartLow", formatPrice(last.low));
-        setText("chartVolume", formatCompact(last.volume));
+        const data = raw.map(item => ({
+            time: Math.floor(item[0] / 1000),
+            value: Number(item[4])
+        }));
+
+        state.dashboardSeries.setData(data);
+        state.dashboardChart.timeScale().fitContent();
     }
-
-    async function changeInterval(interval) {
-        state.interval = interval;
-
-        document.querySelectorAll("[data-interval]").forEach((button) => {
-            button.classList.toggle(
-                "active",
-                button.dataset.interval === interval
-            );
-        });
-
-        await loadChartData();
-    }
-
-    async function selectSymbol(symbol) {
-        if (!symbol || !/^[A-Z0-9]{5,20}$/.test(symbol)) return;
-
-        state.symbol = symbol.toUpperCase();
-
-        setText("currentSymbol", state.symbol);
-        setText("chartSymbol", state.symbol);
-
-        await loadMarketData();
-    }
-
-    /* =====================================================
-       INDICATORS
-       ===================================================== */
 
     function calculateSMA(data, period = 20) {
-        if (data.length < period) return [];
-
         const result = [];
 
         for (let i = period - 1; i < data.length; i++) {
-            const slice = data.slice(i - period + 1, i + 1);
-
-            const average =
-                slice.reduce((sum, item) => sum + item.close, 0) / period;
+            const average = data
+                .slice(i - period + 1, i + 1)
+                .reduce((sum, item) => sum + item.close, 0) / period;
 
             result.push({
                 time: data[i].time,
@@ -731,22 +719,16 @@
 
         const multiplier = 2 / (period + 1);
 
-        let previous =
-            data.slice(0, period).reduce((sum, item) => sum + item.close, 0)
-            / period;
+        let previous = data
+            .slice(0, period)
+            .reduce((sum, item) => sum + item.close, 0) / period;
 
-        const result = [];
+        const result = [{
+            time: data[period - 1].time,
+            value: previous
+        }];
 
-        for (let i = period - 1; i < data.length; i++) {
-            if (i === period - 1) {
-                result.push({
-                    time: data[i].time,
-                    value: previous
-                });
-
-                continue;
-            }
-
+        for (let i = period; i < data.length; i++) {
             previous =
                 (data[i].close - previous) * multiplier + previous;
 
@@ -759,129 +741,270 @@
         return result;
     }
 
-    function calculateRSI(data, period = 14) {
-        if (data.length <= period) return [];
+    function calculateBollinger(data, period = 20, deviation = 2) {
+        const upper = [];
+        const lower = [];
 
-        const result = [];
+        for (let i = period - 1; i < data.length; i++) {
+            const values = data
+                .slice(i - period + 1, i + 1)
+                .map(item => item.close);
 
-        let gains = 0;
-        let losses = 0;
+            const mean =
+                values.reduce((sum, value) => sum + value, 0) / period;
 
-        for (let i = 1; i <= period; i++) {
-            const difference = data[i].close - data[i - 1].close;
+            const variance =
+                values.reduce(
+                    (sum, value) => sum + Math.pow(value - mean, 2),
+                    0
+                ) / period;
 
-            if (difference > 0) gains += difference;
-            else losses += Math.abs(difference);
-        }
+            const sd = Math.sqrt(variance);
 
-        let averageGain = gains / period;
-        let averageLoss = losses / period;
-
-        for (let i = period; i < data.length; i++) {
-            if (i > period) {
-                const difference = data[i].close - data[i - 1].close;
-
-                const gain = Math.max(difference, 0);
-                const loss = Math.max(-difference, 0);
-
-                averageGain =
-                    (averageGain * (period - 1) + gain) / period;
-
-                averageLoss =
-                    (averageLoss * (period - 1) + loss) / period;
-            }
-
-            const relativeStrength =
-                averageLoss === 0 ? 100 : averageGain / averageLoss;
-
-            const rsi = 100 - 100 / (1 + relativeStrength);
-
-            result.push({
+            upper.push({
                 time: data[i].time,
-                value: rsi
+                value: mean + deviation * sd
+            });
+
+            lower.push({
+                time: data[i].time,
+                value: mean - deviation * sd
             });
         }
 
-        return result;
+        return { upper, lower };
     }
 
     function updateIndicators() {
-        if (!state.candles.length || !state.candleSeries) return;
+        if (!state.chartData.length) return;
 
-        const sma = calculateSMA(state.candles, 20);
-        const ema = calculateEMA(state.candles, 50);
-        const rsi = calculateRSI(state.candles, 14);
+        const sma = $("smaToggle")?.checked || false;
+        const ema = $("emaToggle")?.checked || false;
+        const bollinger = $("bollingerToggle")?.checked || false;
 
-        setText(
-            "smaValue",
-            sma.length ? formatPrice(sma[sma.length - 1].value) : "--"
-        );
+        state.smaSeries?.applyOptions({ visible: sma });
+        state.emaSeries?.applyOptions({ visible: ema });
 
-        setText(
-            "emaValue",
-            ema.length ? formatPrice(ema[ema.length - 1].value) : "--"
-        );
+        state.bollingerUpper?.applyOptions({
+            visible: bollinger
+        });
 
-        setText(
-            "rsiValue",
-            rsi.length ? rsi[rsi.length - 1].value.toFixed(2) : "--"
-        );
+        state.bollingerLower?.applyOptions({
+            visible: bollinger
+        });
 
-        setText(
-            "rsiStatus",
-            rsi.length
-                ? rsi[rsi.length - 1].value >= 70
-                    ? "Overbought"
-                    : rsi[rsi.length - 1].value <= 30
-                        ? "Oversold"
-                        : "Neutral"
-                : "--"
-        );
-    }
+        if (sma) {
+            state.smaSeries.setData(
+                calculateSMA(state.chartData, 20)
+            );
+        }
 
-    /* =====================================================
-       MARKET DATA
-       ===================================================== */
+        if (ema) {
+            state.emaSeries.setData(
+                calculateEMA(state.chartData, 20)
+            );
+        }
 
-    async function loadMarketData() {
-        try {
-            const ticker = await getTicker(state.symbol);
+        if (bollinger) {
+            const bands = calculateBollinger(state.chartData);
 
-            state.ticker = ticker;
-
-            updateTickerUI(ticker);
-
-            if (state.candleSeries) {
-                await loadChartData();
-                updateIndicators();
-            }
-
-            await loadOrderBook();
-            await loadRecentTrades();
-
-        } catch (error) {
-            console.error("Market data error:", error);
+            state.bollingerUpper.setData(bands.upper);
+            state.bollingerLower.setData(bands.lower);
         }
     }
 
-    function updateTickerUI(ticker) {
-        const price = Number(ticker.lastPrice);
-        const change = Number(ticker.priceChangePercent);
+    function resizeCharts() {
+        [
+            ["mainChart", state.mainChart],
+            ["dashboardChart", state.dashboardChart]
+        ].forEach(([id, chart]) => {
+            const container = $(id);
 
-        setText("currentPrice", formatPrice(price));
-        setText("marketPrice", formatPrice(price));
-        setText("priceChange", formatPercent(change));
+            if (chart && container) {
+                chart.applyOptions({
+                    width: Math.max(container.clientWidth, 300)
+                });
+            }
+        });
+    }
 
-        setText("marketHigh", formatPrice(ticker.highPrice));
-        setText("marketLow", formatPrice(ticker.lowPrice));
-        setText("marketVolume", formatCompact(ticker.volume));
-        setText("marketQuoteVolume", formatCompact(ticker.quoteVolume));
+    /* =====================================================
+       WATCHLIST
+       ===================================================== */
 
-        const changeElement = byId("priceChange");
+    function bindWatchlist() {
+        $("addWatchlistButton")?.addEventListener("click", addWatchlist);
+    }
 
-        if (changeElement) {
-            changeElement.classList.toggle("positive", change >= 0);
-            changeElement.classList.toggle("negative", change < 0);
+    function addWatchlist() {
+        const symbol = $("watchlistSymbol")?.value;
+
+        if (!symbol || state.watchlist.includes(symbol)) return;
+
+        state.watchlist.push(symbol);
+
+        saveSettings();
+        renderWatchlist();
+        renderDashboardWatchlist();
+    }
+
+    function removeWatchlist(symbol) {
+        state.watchlist = state.watchlist.filter(
+            item => item !== symbol
+        );
+
+        saveSettings();
+        renderWatchlist();
+        renderDashboardWatchlist();
+    }
+
+    async function renderWatchlist() {
+        const container = $("watchlistContainer");
+        if (!container) return;
+
+        if (!state.watchlist.length) {
+            container.innerHTML =
+                '<div class="empty-state">Список пока пуст.</div>';
+            return;
+        }
+
+        container.innerHTML =
+            '<div class="empty-state">Загрузка...</div>';
+
+        const results = await Promise.all(
+            state.watchlist.map(async symbol => {
+                try {
+                    return await getTicker(symbol);
+                } catch {
+                    return null;
+                }
+            })
+        );
+
+        container.innerHTML = results
+            .filter(Boolean)
+            .map(item => `
+                <div class="watchlist-item">
+                    <div>
+                        <strong>${escapeHTML(item.symbol)}</strong>
+                        <span class="muted">USDT</span>
+                    </div>
+
+                    <strong>$${formatPrice(item.lastPrice)}</strong>
+
+                    <span class="${Number(item.priceChangePercent) >= 0
+                        ? "positive-text"
+                        : "negative-text"}">
+                        ${Number(item.priceChangePercent).toFixed(2)}%
+                    </span>
+
+                    <button
+                        class="remove-button"
+                        data-remove-symbol="${escapeHTML(item.symbol)}"
+                        type="button"
+                    >×</button>
+                </div>
+            `).join("");
+
+        container.querySelectorAll("[data-remove-symbol]").forEach(button => {
+            button.addEventListener("click", () => {
+                removeWatchlist(button.dataset.removeSymbol);
+            });
+        });
+    }
+
+    async function renderDashboardWatchlist() {
+        const container = $("dashboardWatchlist");
+        if (!container) return;
+
+        const results = await Promise.all(
+            state.watchlist.slice(0, 5).map(async symbol => {
+                try {
+                    return await getTicker(symbol);
+                } catch {
+                    return null;
+                }
+            })
+        );
+
+        container.innerHTML = results
+            .filter(Boolean)
+            .map(item => `
+                <div class="watchlist-item">
+                    <strong>${escapeHTML(item.symbol)}</strong>
+                    <span>$${formatPrice(item.lastPrice)}</span>
+                    <span class="${Number(item.priceChangePercent) >= 0
+                        ? "positive-text"
+                        : "negative-text"}">
+                        ${Number(item.priceChangePercent).toFixed(2)}%
+                    </span>
+                </div>
+            `).join("") || '<div class="empty-state">Нет активов</div>';
+    }
+
+    /* =====================================================
+       SCANNER
+       ===================================================== */
+
+    function bindScanner() {
+        $("scannerRefresh")?.addEventListener("click", loadScanner);
+    }
+
+    async function loadScanner() {
+        const container = $("scannerResults");
+        if (!container) return;
+
+        container.innerHTML =
+            '<tr><td colspan="5">Загрузка рынка...</td></tr>';
+
+        try {
+            const tickers = await api("/ticker/24hr");
+
+            const symbols = CONFIG.WATCHLIST;
+
+            const filtered = tickers
+                .filter(item => symbols.includes(item.symbol))
+                .sort((a, b) =>
+                    Math.abs(Number(b.priceChangePercent)) -
+                    Math.abs(Number(a.priceChangePercent))
+                );
+
+            container.innerHTML = filtered.map(item => `
+                <tr>
+                    <td><strong>${escapeHTML(item.symbol)}</strong></td>
+                    <td>$${formatPrice(item.lastPrice)}</td>
+                    <td class="${Number(item.priceChangePercent) >= 0
+                        ? "positive-text"
+                        : "negative-text"}">
+                        ${Number(item.priceChangePercent).toFixed(2)}%
+                    </td>
+                    <td>$${formatCompact(item.quoteVolume)}</td>
+                    <td>
+                        <button
+                            class="small-button"
+                            data-add-symbol="${escapeHTML(item.symbol)}"
+                            type="button"
+                        >В избранное</button>
+                    </td>
+                </tr>
+            `).join("");
+
+            container.querySelectorAll("[data-add-symbol]").forEach(button => {
+                button.addEventListener("click", () => {
+                    const symbol = button.dataset.addSymbol;
+
+                    if (!state.watchlist.includes(symbol)) {
+                        state.watchlist.push(symbol);
+                        saveSettings();
+                    }
+                });
+            });
+
+        } catch (error) {
+            console.error("Scanner:", error);
+
+            container.innerHTML =
+                '<tr><td colspan="5">Не удалось загрузить рынок.</td></tr>';
         }
     }
 
@@ -889,289 +1012,251 @@
        ORDER BOOK
        ===================================================== */
 
-    async function loadOrderBook() {
-        try {
-            const data = await getOrderBook(state.symbol);
+    function bindMarketControls() {
+        $("orderbookSymbol")?.addEventListener("change", loadOrderbook);
 
-            const bids = data.bids.slice(0, 8);
-            const asks = data.asks.slice(0, 8);
-
-            const bidHTML = bids.map((item) => `
-                <div class="order-row positive">
-                    <span>${formatPrice(item[0])}</span>
-                    <span>${formatPrice(item[1])}</span>
-                </div>
-            `).join("");
-
-            const askHTML = asks.map((item) => `
-                <div class="order-row negative">
-                    <span>${formatPrice(item[0])}</span>
-                    <span>${formatPrice(item[1])}</span>
-                </div>
-            `).join("");
-
-            setHTML("orderBookBids", bidHTML);
-            setHTML("orderBookAsks", askHTML);
-
-        } catch (error) {
-            console.error("Order book error:", error);
-        }
-    }
-
-    /* =====================================================
-       RECENT TRADES
-       ===================================================== */
-
-    async function loadRecentTrades() {
-        try {
-            const trades = await getRecentTrades(state.symbol);
-
-            const html = trades.slice(-10).reverse().map((trade) => {
-                const price = Number(trade.price);
-                const quantity = Number(trade.qty);
-
-                return `
-                    <div class="trade-row ${trade.isBuyerMaker ? "negative" : "positive"}">
-                        <span>${formatPrice(price)}</span>
-                        <span>${formatPrice(quantity)}</span>
-                        <span>${formatTime(Number(trade.time))}</span>
-                    </div>
-                `;
-            }).join("");
-
-            setHTML("recentTrades", html);
-
-        } catch (error) {
-            console.error("Recent trades error:", error);
-        }
-    }
-
-    /* =====================================================
-       DASHBOARD
-       ===================================================== */
-
-    async function loadDashboard() {
-        await loadMarketData();
-
-        const dashboardSymbol = byId("dashboardSymbol");
-
-        if (dashboardSymbol) {
-            dashboardSymbol.textContent = state.symbol;
-        }
-    }
-
-    /* =====================================================
-       WATCHLIST
-       ===================================================== */
-
-    async function loadWatchlist() {
-        const container = byId("watchlist");
-
-        if (!container) return;
-
-        const results = await Promise.allSettled(
-            state.watchlist.map(async (symbol) => ({
-                symbol,
-                ticker: await getTicker(symbol)
-            }))
-        );
-
-        const html = results
-            .filter((result) => result.status === "fulfilled")
-            .map((result) => {
-                const { symbol, ticker } = result.value;
-
-                const change = Number(ticker.priceChangePercent);
-
-                return `
-                    <div class="watchlist-row" data-symbol="${escapeHTML(symbol)}">
-                        <span>${escapeHTML(symbol)}</span>
-                        <span>${formatPrice(ticker.lastPrice)}</span>
-                        <span class="${change >= 0 ? "positive" : "negative"}">
-                            ${formatPercent(change)}
-                        </span>
-                    </div>
-                `;
-            })
-            .join("");
-
-        container.innerHTML = html || "<p>No market data available.</p>";
-
-        container.querySelectorAll("[data-symbol]").forEach((element) => {
-            element.addEventListener("click", () => {
-                selectSymbol(element.dataset.symbol);
-            });
+        $("chartSymbol")?.addEventListener("change", () => {
+            setText("chartPriceChange", "--");
         });
     }
 
-    function addToWatchlist(symbol) {
-        const normalized = String(symbol || "").toUpperCase();
+    async function loadOrderbook() {
+        const symbol = $("orderbookSymbol")?.value || "BTCUSDT";
 
-        if (!/^[A-Z0-9]{5,20}$/.test(normalized)) return;
+        try {
+            const data = await api(
+                "/depth?symbol=" + encodeURIComponent(symbol) + "&limit=15"
+            );
 
-        if (!state.watchlist.includes(normalized)) {
-            state.watchlist.push(normalized);
-            loadWatchlist();
+            renderOrderbookSide("orderbookBids", data.bids);
+            renderOrderbookSide("orderbookAsks", data.asks);
+
+        } catch (error) {
+            console.error("Order book:", error);
+        }
+    }
+
+    function renderOrderbookSide(id, rows) {
+        setHTML(id, rows.map(row => `
+            <tr>
+                <td>$${formatPrice(row[0])}</td>
+                <td>${Number(row[1]).toFixed(5)}</td>
+                <td>$${formatPrice(Number(row[0]) * Number(row[1]))}</td>
+            </tr>
+        `).join(""));
+    }
+
+    /* =====================================================
+       MARKET TABLE
+       ===================================================== */
+
+    async function loadMarketTable() {
+        const container = $("marketTable");
+        if (!container) return;
+
+        container.innerHTML =
+            '<tr><td colspan="6">Загрузка...</td></tr>';
+
+        try {
+            const tickers = await api("/ticker/24hr");
+
+            const filtered = tickers.filter(item =>
+                CONFIG.WATCHLIST.includes(item.symbol)
+            );
+
+            container.innerHTML = filtered.map(item => `
+                <tr>
+                    <td><strong>${escapeHTML(item.symbol)}</strong></td>
+                    <td>$${formatPrice(item.lastPrice)}</td>
+                    <td class="${Number(item.priceChangePercent) >= 0
+                        ? "positive-text"
+                        : "negative-text"}">
+                        ${Number(item.priceChangePercent).toFixed(2)}%
+                    </td>
+                    <td>$${formatPrice(item.highPrice)}</td>
+                    <td>$${formatPrice(item.lowPrice)}</td>
+                    <td>$${formatCompact(item.quoteVolume)}</td>
+                </tr>
+            `).join("");
+
+        } catch (error) {
+            console.error("Market table:", error);
+
+            container.innerHTML =
+                '<tr><td colspan="6">Ошибка загрузки данных.</td></tr>';
         }
     }
 
     /* =====================================================
-       MARKET SCANNER
+       SUPABASE SETTINGS
        ===================================================== */
 
-    async function runScanner() {
-        const container = byId("scannerResults");
-
-        if (!container) return;
-
-        container.innerHTML = "<p>Scanning market data...</p>";
-
-        const symbols = [
-            "BTCUSDT",
-            "ETHUSDT",
-            "BNBUSDT",
-            "SOLUSDT",
-            "XRPUSDT",
-            "ADAUSDT",
-            "DOGEUSDT",
-            "LINKUSDT"
-        ];
-
-        const results = await Promise.allSettled(
-            symbols.map(async (symbol) => {
-                const ticker = await getTicker(symbol);
-
-                return {
-                    symbol,
-                    price: Number(ticker.lastPrice),
-                    change: Number(ticker.priceChangePercent),
-                    volume: Number(ticker.quoteVolume)
-                };
-            })
-        );
-
-        const rows = results
-            .filter((result) => result.status === "fulfilled")
-            .map((result) => result.value)
-            .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
-
-        container.innerHTML = rows.map((item) => `
-            <div class="scanner-row" data-symbol="${escapeHTML(item.symbol)}">
-                <span>${escapeHTML(item.symbol)}</span>
-                <span>${formatPrice(item.price)}</span>
-                <span class="${item.change >= 0 ? "positive" : "negative"}">
-                    ${formatPercent(item.change)}
-                </span>
-                <span>${formatCompact(item.volume)}</span>
-            </div>
-        `).join("");
-
-        container.querySelectorAll("[data-symbol]").forEach((element) => {
-            element.addEventListener("click", () => {
-                selectSymbol(element.dataset.symbol);
-                openPage("charts");
-            });
-        });
-    }
-
-    /* =====================================================
-       COMMUNITY CHAT
-       ===================================================== */
-
-    function renderChatMessage(message) {
-        const username = escapeHTML(message.username || "User");
-        const text = escapeHTML(message.message || "");
-        const createdAt = formatTime(message.created_at);
-
-        const ownMessage =
-            state.user && message.user_id === state.user.id;
-
-        return `
-            <div class="chat-message ${ownMessage ? "own-message" : ""}">
-                <div class="chat-message-header">
-                    <strong>${username}</strong>
-                    <small>${escapeHTML(createdAt)}</small>
-                </div>
-                <div class="chat-message-text">${text}</div>
-            </div>
-        `;
-    }
-
-    async function loadChatMessages() {
-        if (!supabaseClient || !state.user || state.chatLoading) return;
-
-        const container = byId("chatMessages");
-
-        if (!container) return;
-
-        state.chatLoading = true;
+    async function loadSettings() {
+        if (!db || !state.user) return;
 
         try {
-            const { data, error } = await supabaseClient
-                .from("chat_messages")
-                .select("id,user_id,user_email,username,message,created_at")
-                .order("created_at", { ascending: true })
-                .limit(CONFIG.CHAT_LIMIT);
+            const { data, error } = await db
+                .from("user_data")
+                .select("settings")
+                .eq("user_id", state.user.id)
+                .maybeSingle();
 
             if (error) throw error;
 
-            container.innerHTML = (data || [])
-                .map(renderChatMessage)
-                .join("");
+            if (data?.settings) {
+                const settings = data.settings;
 
-            container.scrollTop = container.scrollHeight;
+                if (Array.isArray(settings.watchlist)) {
+                    state.watchlist = settings.watchlist;
+                }
 
-        } catch (error) {
-            console.error("Chat loading error:", error);
+                if (settings.theme === "light" ||
+                    settings.theme === "dark") {
+                    applyTheme(settings.theme);
 
-            const notice = byId("chatNotice");
-
-            if (notice) {
-                notice.textContent = "Chat could not be loaded: " + error.message;
+                    if ($("themeSelect")) {
+                        $("themeSelect").value = settings.theme;
+                    }
+                }
             }
 
-        } finally {
-            state.chatLoading = false;
+            setSaveStatus("Синхронизировано");
+
+        } catch (error) {
+            console.error("Settings load:", error);
+            setSaveStatus("Локальный режим");
         }
     }
 
-    async function sendChatMessage(event) {
-        if (event) event.preventDefault();
+    async function saveSettings() {
+        if (!db || !state.user) return;
 
-        if (!supabaseClient || !state.user) {
-            notify("Sign in to send messages.", "error");
-            return;
-        }
-
-        const input = byId("chatInput");
-
-        if (!input) return;
-
-        const message = input.value.trim();
-
-        if (!message) return;
-
-        if (message.length > CONFIG.MAX_MESSAGE_LENGTH) {
-            notify("Message is too long.", "error");
-            return;
-        }
-
-        const button = byId("chatSendButton");
+        setSaveStatus("Сохранение...");
 
         try {
-            setButtonLoading(button, true, "Sending...");
+            const settings = {
+                watchlist: state.watchlist,
+                theme: document.body.classList.contains("light-theme")
+                    ? "light"
+                    : "dark"
+            };
 
+            const { error } = await db
+                .from("user_data")
+                .upsert({
+                    user_id: state.user.id,
+                    settings,
+                    updated_at: new Date().toISOString()
+                }, {
+                    onConflict: "user_id"
+                });
+
+            if (error) throw error;
+
+            setSaveStatus("Сохранено");
+
+        } catch (error) {
+            console.error("Settings save:", error);
+            setSaveStatus("Ошибка сохранения");
+        }
+    }
+
+    /* =====================================================
+       SETTINGS
+       ===================================================== */
+
+    function bindSettings() {
+        $("themeSelect")?.addEventListener("change", event => {
+            applyTheme(event.target.value);
+            saveSettings();
+        });
+    }
+
+    function applyTheme(theme) {
+        document.body.classList.toggle(
+            "light-theme",
+            theme === "light"
+        );
+    }
+
+    /* =====================================================
+       CHAT
+       ===================================================== */
+
+    function bindChat() {
+        $("chatForm")?.addEventListener("submit", async event => {
+            event.preventDefault();
+            await sendChatMessage();
+        });
+    }
+
+    async function loadChat() {
+        if (!db || !state.user) return;
+
+        try {
+            const { data, error } = await db
+                .from("chat_messages")
+                .select("id,user_id,username,message,created_at")
+                .order("created_at", { ascending: true })
+                .limit(100);
+
+            if (error) throw error;
+
+            renderChat(data || []);
+
+        } catch (error) {
+            console.error("Chat load:", error);
+
+            setHTML(
+                "chatMessages",
+                '<div class="empty-state">Не удалось загрузить сообщения.</div>'
+            );
+        }
+    }
+
+    function renderChat(messages) {
+        const container = $("chatMessages");
+        if (!container) return;
+
+        if (!messages.length) {
+            container.innerHTML =
+                '<div class="empty-state">Сообщений пока нет.</div>';
+            return;
+        }
+
+        container.innerHTML = messages.map(message => `
+            <div class="chat-message">
+                <div class="chat-message-header">
+                    <strong>${escapeHTML(message.username || "Пользователь")}</strong>
+                    <span>${new Date(message.created_at).toLocaleString()}</span>
+                </div>
+                <p>${escapeHTML(message.message)}</p>
+            </div>
+        `).join("");
+
+        container.scrollTop = container.scrollHeight;
+    }
+
+    async function sendChatMessage() {
+        const input = $("chatInput");
+        const message = input?.value.trim();
+
+        if (!message || !state.user) return;
+
+        const button = $("sendChatButton");
+
+        if (button) button.disabled = true;
+
+        try {
             const username =
                 state.user.user_metadata?.full_name ||
-                state.user.user_metadata?.name ||
                 state.user.email?.split("@")[0] ||
-                "User";
+                "Пользователь";
 
-            const { error } = await supabaseClient
+            const { error } = await db
                 .from("chat_messages")
                 .insert({
                     user_id: state.user.id,
-                    user_email: state.user.email,
                     username,
                     message
                 });
@@ -1180,224 +1265,80 @@
 
             input.value = "";
 
-            await loadChatMessages();
+            await loadChat();
 
         } catch (error) {
-            console.error("Chat send error:", error);
-            notify("Message not sent: " + error.message, "error");
+            console.error("Chat send:", error);
+            alert("Не удалось отправить сообщение: " + error.message);
 
         } finally {
-            setButtonLoading(button, false);
+            if (button) button.disabled = false;
         }
     }
 
     function subscribeToChat() {
-        if (!supabaseClient || !state.user) return;
+        if (!db || state.chatSubscription) return;
 
-        if (state.realtimeChannel) {
-            supabaseClient.removeChannel(state.realtimeChannel);
-            state.realtimeChannel = null;
-        }
-
-        state.realtimeChannel = supabaseClient
-            .channel("riteil-chat-" + state.user.id)
+        state.chatSubscription = db
+            .channel("riteil-chat")
             .on(
                 "postgres_changes",
                 {
-                    event: "INSERT",
+                    event: "*",
                     schema: "public",
                     table: "chat_messages"
                 },
-                () => {
-                    loadChatMessages();
-                }
+                () => loadChat()
             )
-            .subscribe((status) => {
-                console.log("Chat realtime status:", status);
+            .subscribe(status => {
+                setText(
+                    "chatOnlineStatus",
+                    status === "SUBSCRIBED"
+                        ? "Подключено"
+                        : "Подключение..."
+                );
             });
     }
 
     /* =====================================================
-       THEME
+       CLOCK
        ===================================================== */
 
-    async function changeTheme(theme) {
-        const allowed = ["dark", "light", "midnight"];
-
-        if (!allowed.includes(theme)) return;
-
-        document.documentElement.dataset.theme = theme;
-
-        state.settings.theme = theme;
-
-        await saveCloudSettings();
-    }
-
-    /* =====================================================
-       REFRESH
-       ===================================================== */
-
-    function startMarketRefresh() {
-        if (state.marketTimer) {
-            clearInterval(state.marketTimer);
-        }
-
-        state.marketTimer = setInterval(() => {
-            if (!state.user) return;
-
-            loadMarketData().catch(console.error);
-            loadWatchlist().catch(console.error);
-
-        }, CONFIG.REFRESH_INTERVAL);
-    }
-
-    /* =====================================================
-       EVENT LISTENERS
-       ===================================================== */
-
-    function bindEvents() {
-        const googleButton = byId("googleLoginButton");
-
-        if (googleButton) {
-            googleButton.addEventListener("click", signInWithGoogle);
-        }
-
-        const logoutButton = byId("logoutButton");
-
-        if (logoutButton) {
-            logoutButton.addEventListener("click", signOut);
-        }
-
-        const chatForm = byId("chatForm");
-
-        if (chatForm) {
-            chatForm.addEventListener("submit", sendChatMessage);
-        }
-
-        const themeSelect = byId("themeSelect");
-
-        if (themeSelect) {
-            themeSelect.addEventListener("change", (event) => {
-                changeTheme(event.target.value);
-            });
-        }
-
-        document.querySelectorAll("[data-nav]").forEach((button) => {
-            button.addEventListener("click", () => {
-                openPage(button.dataset.nav);
-            });
-        });
-
-        document.querySelectorAll("[data-interval]").forEach((button) => {
-            button.addEventListener("click", () => {
-                changeInterval(button.dataset.interval);
-            });
-        });
-
-        document.querySelectorAll("[data-symbol]").forEach((button) => {
-            button.addEventListener("click", () => {
-                selectSymbol(button.dataset.symbol);
-            });
-        });
-
-        const symbolInput = byId("symbolInput");
-
-        if (symbolInput) {
-            symbolInput.addEventListener("keydown", (event) => {
-                if (event.key === "Enter") {
-                    selectSymbol(symbolInput.value.trim().toUpperCase());
-                }
-            });
-        }
-
-        const refreshButton = byId("refreshMarketButton");
-
-        if (refreshButton) {
-            refreshButton.addEventListener("click", () => {
-                loadMarketData();
-                loadWatchlist();
-            });
-        }
-
-        const scannerButton = byId("scannerRefreshButton");
-
-        if (scannerButton) {
-            scannerButton.addEventListener("click", runScanner);
-        }
-
-        const addWatchlistButton = byId("addWatchlistButton");
-
-        if (addWatchlistButton) {
-            addWatchlistButton.addEventListener("click", () => {
-                const input = byId("watchlistSymbolInput");
-
-                if (!input) return;
-
-                addToWatchlist(input.value);
-                input.value = "";
-            });
-        }
-
-        const saveSettingsButton = byId("saveSettingsButton");
-
-        if (saveSettingsButton) {
-            saveSettingsButton.addEventListener("click", saveCloudSettings);
-        }
-    }
-
-    /* =====================================================
-       INITIALIZATION
-       ===================================================== */
-
-    async function initializeApplication() {
-        bindEvents();
-
-        if (!supabaseClient) {
-            showAuthScreen();
-            notify("Supabase connection is unavailable.", "error");
-            return;
-        }
-
-        await checkExistingSession();
-    }
-
-    /* =====================================================
-       PUBLIC APPLICATION API
-       ===================================================== */
-
-    window.RITEIL = {
-        version: "9.2",
-
-        signOut,
-        openPage,
-        selectSymbol,
-        changeInterval,
-        loadMarketData,
-        loadWatchlist,
-        runScanner,
-        addToWatchlist,
-        saveCloudSettings,
-
-        getState: () => ({
-            user: state.user,
-            symbol: state.symbol,
-            interval: state.interval,
-            currentPage: state.currentPage
-        })
-    };
-
-    /* =====================================================
-       START
-       ===================================================== */
-
-    if (document.readyState === "loading") {
-        document.addEventListener(
-            "DOMContentLoaded",
-            initializeApplication,
-            { once: true }
+    function updateClock() {
+        setText(
+            "marketTime",
+            new Date().toLocaleTimeString("ru-RU", {
+                hour12: false
+            })
         );
-    } else {
-        initializeApplication();
     }
+
+    /* =====================================================
+       GLOBAL ERROR HANDLING
+       ===================================================== */
+
+    window.addEventListener("error", event => {
+        console.error(
+            "RITEIL application error:",
+            event.message,
+            event.filename,
+            event.lineno
+        );
+    });
+
+    window.addEventListener("unhandledrejection", event => {
+        console.error(
+            "RITEIL async error:",
+            event.reason
+        );
+    });
+
+    window.addEventListener("resize", resizeCharts);
+
+    /* =====================================================
+       START APPLICATION
+       ===================================================== */
+
+    document.addEventListener("DOMContentLoaded", init);
 
 })();
