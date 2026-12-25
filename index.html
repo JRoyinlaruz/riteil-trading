@@ -1,534 +1,1676 @@
 
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#080e18">
-    <title>RITEIL TRADING V9.1 | Market Intelligence Terminal</title>
+/* =========================================================
+   RITEIL TRADING BETA 10.0
+   MARKET INTELLIGENCE TERMINAL
+   Supabase + Google OAuth + Binance + Lightweight Charts
+   READ-ONLY MARKET ANALYTICS
+   ========================================================= */
 
-    <link rel="stylesheet" href="style.css?v=9.1">
+(() => {
+    "use strict";
 
-    <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-</head>
-<body>
+    if (window.__RITEIL_BETA10__) {
+        console.warn("RITEIL BETA 10.0 is already running.");
+        return;
+    }
+    window.__RITEIL_BETA10__ = true;
 
-    <!-- AUTHENTICATION -->
-    <section id="authScreen" class="auth-screen">
-        <div class="auth-card">
-            <div class="brand-logo">R</div>
-            <p class="eyebrow">MARKET INTELLIGENCE TERMINAL</p>
-            <h1>RITEIL</h1>
-            <p>Professional market analytics workspace</p>
+    /* ================= CONFIGURATION ================= */
 
-            <button id="googleLoginButton" class="google-button" type="button">
-                <span>G</span>
-                Continue with Google
-            </button>
+    const CONFIG = Object.freeze({
+        SUPABASE_URL: "https://avnbuowbqnezslwercvo.supabase.co",
+        SUPABASE_KEY: "sb_publishable_bCy1Ze8u_PjeaYabAUvRPQ_zvT1v-YP",
 
-            <div id="authMessage" class="auth-message" role="status"></div>
-            <small>Educational market analytics platform</small>
-        </div>
-    </section>
+        BINANCE_API: "https://data-api.binance.vision/api/v3",
 
-    <!-- APPLICATION -->
-    <div id="appShell" class="app-shell" style="display:none">
+        DEFAULT_SYMBOL: "BTCUSDT",
+        DEFAULT_INTERVAL: "15m",
+        CANDLE_LIMIT: 200,
 
-        <!-- TOPBAR -->
-        <header class="topbar">
-            <div class="topbar-brand">
-                <div class="brand-icon">R</div>
-                <div>
-                    <strong>RITEIL</strong>
-                    <small>INTELLIGENCE TERMINAL V9.1</small>
+        MARKET_REFRESH_MS: 30000,
+        CHAT_LIMIT: 100,
+        CHAT_MAX_LENGTH: 1000,
+
+        SYMBOLS: [
+            "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT",
+            "XRPUSDT", "ADAUSDT", "DOGEUSDT", "LINKUSDT",
+            "AVAXUSDT", "DOTUSDT", "LTCUSDT", "TRXUSDT"
+        ],
+
+        INTERVALS: ["1m", "5m", "15m", "1h", "4h", "1d"]
+    });
+
+    /* ================= SUPABASE ================= */
+
+    let db = null;
+
+    if (window.supabase?.createClient) {
+        try {
+            db = window.supabase.createClient(
+                CONFIG.SUPABASE_URL,
+                CONFIG.SUPABASE_KEY,
+                {
+                    auth: {
+                        persistSession: true,
+                        autoRefreshToken: true,
+                        detectSessionInUrl: true
+                    }
+                }
+            );
+        } catch (error) {
+            console.error("[RITEIL] Supabase initialization:", error);
+        }
+    } else {
+        console.error("[RITEIL] Supabase library was not loaded.");
+    }
+
+    /* ================= STATE ================= */
+
+    const state = {
+        user: null,
+        session: null,
+        started: false,
+        opening: false,
+
+        symbol: CONFIG.DEFAULT_SYMBOL,
+        interval: CONFIG.DEFAULT_INTERVAL,
+
+        ticker: null,
+        candles: [],
+
+        chart: null,
+        candleSeries: null,
+        volumeSeries: null,
+        smaSeries: null,
+        emaSeries: null,
+        bbUpperSeries: null,
+        bbLowerSeries: null,
+
+        watchlist: [...CONFIG.SYMBOLS.slice(0, 5)],
+        settings: {},
+        drawings: [],
+
+        chatChannel: null,
+        marketTimer: null,
+        resizeObserver: null,
+
+        lastChatLoad: 0
+    };
+
+    /* ================= DOM HELPERS ================= */
+
+    const $ = (selector, root = document) =>
+        root.querySelector(selector);
+
+    const $$ = (selector, root = document) =>
+        [...root.querySelectorAll(selector)];
+
+    const el = (id) => document.getElementById(id);
+
+    function text(id, value) {
+        const node = el(id);
+        if (node) node.textContent = value ?? "--";
+    }
+
+    function html(id, value) {
+        const node = el(id);
+        if (node) node.innerHTML = value ?? "";
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]);
+    }
+
+    function showAuth() {
+        const auth = el("authScreen");
+        const app = el("appShell");
+
+        if (auth) auth.style.display = "";
+        if (app) app.style.display = "none";
+    }
+
+    function showApp() {
+        const auth = el("authScreen");
+        const app = el("appShell");
+
+        if (auth) auth.style.display = "none";
+        if (app) app.style.display = "";
+    }
+
+    function setNotice(message, type = "info") {
+        console[type === "error" ? "error" : "log"](
+            `[RITEIL ${type}] ${message}`
+        );
+
+        const authNotice = el("authMessage");
+        const chatNotice = el("chatNotice");
+
+        const target =
+            state.user && chatNotice
+                ? chatNotice
+                : authNotice || chatNotice;
+
+        if (!target) return;
+
+        target.textContent = message;
+        target.dataset.type = type;
+        target.classList.add("visible");
+
+        window.clearTimeout(target._noticeTimer);
+
+        target._noticeTimer = window.setTimeout(() => {
+            target.classList.remove("visible");
+        }, 5000);
+    }
+
+    function setConnection(connected, message) {
+        const dot = el("connectionDot");
+        const status = el("connectionStatus");
+
+        if (dot) {
+            dot.classList.toggle("online", connected);
+            dot.classList.toggle("offline", !connected);
+        }
+
+        if (status) {
+            status.textContent = message;
+        }
+    }
+
+    function formatNumber(value, digits = 2) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return "--";
+
+        return new Intl.NumberFormat("en-US", {
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits
+        }).format(number);
+    }
+
+    function formatPrice(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return "--";
+
+        const digits = number >= 1000 ? 2 : number >= 1 ? 4 : 6;
+        return formatNumber(number, digits);
+    }
+
+    function compact(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return "--";
+
+        return new Intl.NumberFormat("en-US", {
+            notation: "compact",
+            maximumFractionDigits: 2
+        }).format(number);
+    }
+
+    function percent(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return "--";
+
+        return `${number > 0 ? "+" : ""}${number.toFixed(2)}%`;
+    }
+
+    function formatDate(timestamp) {
+        if (!timestamp) return "--";
+
+        return new Date(timestamp).toLocaleString();
+    }
+
+    function setLoading(button, loading, label = "Loading...") {
+        if (!button) return;
+
+        if (loading) {
+            if (!button.dataset.originalLabel) {
+                button.dataset.originalLabel = button.textContent;
+            }
+
+            button.disabled = true;
+            button.textContent = label;
+        } else {
+            button.disabled = false;
+            button.textContent =
+                button.dataset.originalLabel || button.textContent;
+
+            delete button.dataset.originalLabel;
+        }
+    }
+
+    /* ================= HTTP ================= */
+
+    async function requestJSON(url) {
+        const response = await fetch(url, {
+            method: "GET",
+            headers: { Accept: "application/json" },
+            cache: "no-store"
+        });
+
+        if (!response.ok) {
+            let detail = "";
+
+            try {
+                const body = await response.json();
+                detail = body.msg || body.message || "";
+            } catch (_) {}
+
+            throw new Error(
+                `Market API ${response.status}${detail ? ": " + detail : ""}`
+            );
+        }
+
+        return response.json();
+    }
+
+    function binanceURL(path, params = {}) {
+        const url = new URL(CONFIG.BINANCE_API + path);
+
+        Object.entries(params).forEach(([key, value]) => {
+            url.searchParams.set(key, String(value));
+        });
+
+        return url.toString();
+    }
+
+    async function fetchTicker(symbol) {
+        return requestJSON(
+            binanceURL("/ticker/24hr", { symbol })
+        );
+    }
+
+    async function fetchCandles(symbol, interval) {
+        const rows = await requestJSON(
+            binanceURL("/klines", {
+                symbol,
+                interval,
+                limit: CONFIG.CANDLE_LIMIT
+            })
+        );
+
+        return rows.map((row) => ({
+            time: Math.floor(Number(row[0]) / 1000),
+            open: Number(row[1]),
+            high: Number(row[2]),
+            low: Number(row[3]),
+            close: Number(row[4]),
+            volume: Number(row[5])
+        })).filter((candle) =>
+            Number.isFinite(candle.time) &&
+            Number.isFinite(candle.close)
+        );
+    }
+
+    async function fetchDepth(symbol) {
+        return requestJSON(
+            binanceURL("/depth", { symbol, limit: 10 })
+        );
+    }
+
+    async function fetchTrades(symbol) {
+        return requestJSON(
+            binanceURL("/trades", { symbol, limit: 10 })
+        );
+    }
+
+    /* ================= AUTH ================= */
+
+    async function loginGoogle() {
+        if (!db) {
+            setNotice("Supabase connection is unavailable.", "error");
+            return;
+        }
+
+        const button = el("googleLoginButton");
+        setLoading(button, true, "Connecting...");
+
+        try {
+            const { error } = await db.auth.signInWithOAuth({
+                provider: "google",
+                options: {
+                    redirectTo: window.location.origin +
+                        window.location.pathname
+                }
+            });
+
+            if (error) throw error;
+        } catch (error) {
+            console.error("[RITEIL] Google OAuth:", error);
+            setNotice(error.message || "Google sign-in failed.", "error");
+            setLoading(button, false);
+        }
+    }
+
+    async function logout() {
+        if (!db) return;
+
+        try {
+            const { error } = await db.auth.signOut();
+            if (error) throw error;
+
+            state.user = null;
+            state.session = null;
+
+            stopRealtime();
+            stopMarketRefresh();
+
+            showAuth();
+        } catch (error) {
+            console.error("[RITEIL] Sign out:", error);
+            setNotice(error.message, "error");
+        }
+    }
+
+    async function handleSession(session) {
+        state.session = session || null;
+        state.user = session?.user || null;
+
+        if (!state.user) {
+            state.started = false;
+            stopRealtime();
+            stopMarketRefresh();
+            showAuth();
+            return;
+        }
+
+        await startApplication();
+    }
+
+    async function initializeAuth() {
+        if (!db) {
+            showAuth();
+            setNotice("Supabase library or configuration is missing.", "error");
+            return;
+        }
+
+        // Register listener before reading session to avoid missing
+        // a sign-in event during OAuth callback processing.
+        db.auth.onAuthStateChange((event, session) => {
+            if (event === "SIGNED_OUT") {
+                state.user = null;
+                state.session = null;
+                state.started = false;
+                stopRealtime();
+                stopMarketRefresh();
+                showAuth();
+                return;
+            }
+
+            if (session?.user) {
+                state.session = session;
+                state.user = session.user;
+
+                // Avoid awaiting Supabase calls inside its auth callback.
+                queueMicrotask(() => {
+                    startApplication().catch((error) => {
+                        console.error("[RITEIL] App start:", error);
+                    });
+                });
+            }
+        });
+
+        try {
+            const { data, error } = await db.auth.getSession();
+            if (error) throw error;
+
+            await handleSession(data.session);
+        } catch (error) {
+            console.error("[RITEIL] Session restore:", error);
+            showAuth();
+            setNotice("Could not restore session. Please sign in again.", "error");
+        }
+    }
+
+    /* ================= APPLICATION START ================= */
+
+    async function startApplication() {
+        if (!state.user || state.opening || state.started) return;
+
+        state.opening = true;
+
+        try {
+            showApp();
+            updateProfile();
+
+            await loadSettings();
+            initializeChart();
+
+            await Promise.allSettled([
+                loadDashboard(),
+                loadMarket(),
+                loadWatchlist(),
+                loadChat()
+            ]);
+
+            startRealtime();
+            startMarketRefresh();
+
+            state.started = true;
+            setConnection(true, "Connected");
+            text("saveStatus", "Cloud sync ready");
+
+            console.info("[RITEIL] BETA 10.0 initialized.");
+        } catch (error) {
+            console.error("[RITEIL] Initialization:", error);
+            setNotice("Application initialization failed: " + error.message, "error");
+        } finally {
+            state.opening = false;
+        }
+    }
+
+    function updateProfile() {
+        const user = state.user;
+        if (!user) return;
+
+        const name =
+            user.user_metadata?.full_name ||
+            user.user_metadata?.name ||
+            user.email?.split("@")[0] ||
+            "User";
+
+        text("userEmail", user.email || name);
+        text("profileEmail", user.email || "--");
+    }
+
+    /* ================= CLOUD SETTINGS ================= */
+
+    async function loadSettings() {
+        if (!db || !state.user) return;
+
+        try {
+            const { data, error } = await db
+                .from("user_data")
+                .select("settings,drawings")
+                .eq("user_id", state.user.id)
+                .maybeSingle();
+
+            if (error) throw error;
+
+            if (data) {
+                state.settings = data.settings || {};
+                state.drawings = Array.isArray(data.drawings)
+                    ? data.drawings
+                    : [];
+            }
+
+            applyTheme(state.settings.theme || "dark");
+        } catch (error) {
+            console.error("[RITEIL] Load settings:", error);
+            text("saveStatus", "Cloud settings unavailable");
+        }
+    }
+
+    async function saveSettings() {
+        if (!db || !state.user) return;
+
+        const payload = {
+            user_id: state.user.id,
+            settings: state.settings,
+            drawings: state.drawings,
+            updated_at: new Date().toISOString()
+        };
+
+        try {
+            text("saveStatus", "Saving...");
+
+            const { error } = await db
+                .from("user_data")
+                .upsert(payload, { onConflict: "user_id" });
+
+            if (error) throw error;
+
+            text("saveStatus", "Saved successfully");
+        } catch (error) {
+            console.error("[RITEIL] Save settings:", error);
+            text("saveStatus", "Save failed");
+            setNotice("Settings could not be saved: " + error.message, "error");
+        }
+    }
+
+    function applyTheme(theme) {
+        const allowed = ["dark", "light", "midnight"];
+        const selected = allowed.includes(theme) ? theme : "dark";
+
+        document.documentElement.dataset.theme = selected;
+
+        const select = el("themeSelect");
+        if (select) select.value = selected;
+    }
+
+    async function changeTheme(theme) {
+        const allowed = ["dark", "light", "midnight"];
+        if (!allowed.includes(theme)) return;
+
+        state.settings.theme = theme;
+        applyTheme(theme);
+        await saveSettings();
+    }
+
+    /* ================= NAVIGATION ================= */
+
+    function openPage(page) {
+        const allowed = [
+            "dashboard", "charts", "scanner",
+            "analytics", "chat", "watchlist", "profile"
+        ];
+
+        if (!allowed.includes(page)) return;
+
+        $$(".page").forEach((section) => {
+            section.classList.toggle(
+                "active",
+                section.id === `page-${page}`
+            );
+        });
+
+        $$("[data-page]").forEach((button) => {
+            button.classList.toggle(
+                "active",
+                button.dataset.page === page
+            );
+        });
+
+        if (page === "charts") {
+            window.setTimeout(resizeChart, 80);
+        }
+
+        if (page === "scanner") {
+            loadScanner();
+        }
+
+        if (page === "chat") {
+            loadChat();
+        }
+
+        if (page === "watchlist") {
+            loadWatchlist();
+        }
+    }
+
+    /* ================= CHART ================= */
+
+    function initializeChart() {
+        const container = el("chart");
+
+        if (!container || !window.LightweightCharts) {
+            text("chartStatus", "Chart library or container unavailable");
+            return;
+        }
+
+        if (state.chart) {
+            state.chart.remove();
+            state.chart = null;
+        }
+
+        state.chart = LightweightCharts.createChart(container, {
+            width: Math.max(container.clientWidth, 300),
+            height: Math.max(container.clientHeight, 300),
+
+            layout: {
+                background: { color: "transparent" },
+                textColor: "#aab8ca"
+            },
+
+            grid: {
+                vertLines: { color: "rgba(120,140,170,0.08)" },
+                horzLines: { color: "rgba(120,140,170,0.08)" }
+            },
+
+            crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal
+            },
+
+            rightPriceScale: {
+                borderColor: "rgba(120,140,170,0.2)"
+            },
+
+            timeScale: {
+                borderColor: "rgba(120,140,170,0.2)",
+                timeVisible: true,
+                secondsVisible: false
+            },
+
+            handleScroll: true,
+            handleScale: true
+        });
+
+        state.candleSeries = state.chart.addCandlestickSeries({
+            upColor: "#16c784",
+            downColor: "#ea3943",
+            borderUpColor: "#16c784",
+            borderDownColor: "#ea3943",
+            wickUpColor: "#16c784",
+            wickDownColor: "#ea3943"
+        });
+
+        state.volumeSeries = state.chart.addHistogramSeries({
+            priceFormat: { type: "volume" },
+            priceScaleId: "",
+            scaleMargins: { top: 0.82, bottom: 0 }
+        });
+
+        state.smaSeries = state.chart.addLineSeries({
+            color: "#f0b90b",
+            lineWidth: 2,
+            visible: false,
+            priceLineVisible: false,
+            lastValueVisible: false
+        });
+
+        state.emaSeries = state.chart.addLineSeries({
+            color: "#3b82f6",
+            lineWidth: 2,
+            visible: false,
+            priceLineVisible: false,
+            lastValueVisible: false
+        });
+
+        state.bbUpperSeries = state.chart.addLineSeries({
+            color: "rgba(167,139,250,0.8)",
+            lineWidth: 1,
+            visible: false,
+            priceLineVisible: false,
+            lastValueVisible: false
+        });
+
+        state.bbLowerSeries = state.chart.addLineSeries({
+            color: "rgba(167,139,250,0.8)",
+            lineWidth: 1,
+            visible: false,
+            priceLineVisible: false,
+            lastValueVisible: false
+        });
+
+        if (state.resizeObserver) {
+            state.resizeObserver.disconnect();
+        }
+
+        if ("ResizeObserver" in window) {
+            state.resizeObserver = new ResizeObserver(resizeChart);
+            state.resizeObserver.observe(container);
+        }
+
+        text("chartStatus", "Chart ready");
+    }
+
+    function resizeChart() {
+        const container = el("chart");
+        if (!container || !state.chart) return;
+
+        state.chart.applyOptions({
+            width: Math.max(container.clientWidth, 300),
+            height: Math.max(container.clientHeight, 300)
+        });
+    }
+
+    async function loadChart() {
+        if (!state.chart || !state.candleSeries) return;
+
+        try {
+            text("chartStatus", "Loading market candles...");
+
+            const candles = await fetchCandles(
+                state.symbol,
+                state.interval
+            );
+
+            if (!candles.length) {
+                throw new Error("No candle data returned.");
+            }
+
+            state.candles = candles;
+
+            state.candleSeries.setData(
+                candles.map(({ time, open, high, low, close }) => ({
+                    time, open, high, low, close
+                }))
+            );
+
+            state.volumeSeries.setData(
+                candles.map((candle) => ({
+                    time: candle.time,
+                    value: candle.volume,
+                    color: candle.close >= candle.open
+                        ? "rgba(22,199,132,0.35)"
+                        : "rgba(234,57,67,0.35)"
+                }))
+            );
+
+            updateChartInfo();
+            updateIndicators();
+
+            state.chart.timeScale().fitContent();
+
+            text("chartStatus", `${state.symbol} · ${state.interval} · ${candles.length} candles`);
+            text("assetSymbol", state.symbol);
+            text("assetName", state.symbol.replace("USDT", " / USDT"));
+
+            const error = el("chartError");
+            if (error) error.textContent = "";
+
+        } catch (error) {
+            console.error("[RITEIL] Chart:", error);
+            text("chartStatus", "Chart data unavailable");
+
+            const errorBox = el("chartError");
+            if (errorBox) errorBox.textContent = error.message;
+        }
+    }
+
+    function updateChartInfo() {
+        const last = state.candles.at(-1);
+        if (!last) return;
+
+        text("openPrice", formatPrice(last.open));
+        text("highPrice", formatPrice(last.high));
+        text("lowPrice", formatPrice(last.low));
+        text("volume", compact(last.volume));
+        text("currentPrice", formatPrice(last.close));
+    }
+
+    async function changeInterval(interval) {
+        if (!CONFIG.INTERVALS.includes(interval)) return;
+
+        state.interval = interval;
+
+        $$("[data-timeframe]").forEach((button) => {
+            button.classList.toggle(
+                "active",
+                button.dataset.timeframe === interval
+            );
+        });
+
+        await loadChart();
+    }
+
+    async function selectSymbol(symbol) {
+        const value = String(symbol || "").toUpperCase();
+
+        if (!/^[A-Z0-9]{5,20}$/.test(value)) return;
+
+        state.symbol = value;
+
+        text("assetSymbol", value);
+        text("assetName", value.replace("USDT", " / USDT"));
+
+        await loadMarket();
+    }
+
+    /* ================= INDICATORS ================= */
+
+    function sma(data, period) {
+        if (data.length < period) return [];
+
+        const result = [];
+
+        for (let i = period - 1; i < data.length; i++) {
+            const section = data.slice(i - period + 1, i + 1);
+            const average = section.reduce((sum, item) =>
+                sum + item.close, 0
+            ) / period;
+
+            result.push({
+                time: data[i].time,
+                value: average
+            });
+        }
+
+        return result;
+    }
+
+    function ema(data, period) {
+        if (data.length < period) return [];
+
+        const multiplier = 2 / (period + 1);
+
+        let previous = data
+            .slice(0, period)
+            .reduce((sum, item) => sum + item.close, 0) / period;
+
+        const result = [{
+            time: data[period - 1].time,
+            value: previous
+        }];
+
+        for (let i = period; i < data.length; i++) {
+            previous =
+                (data[i].close - previous) * multiplier + previous;
+
+            result.push({
+                time: data[i].time,
+                value: previous
+            });
+        }
+
+        return result;
+    }
+
+    function rsi(data, period = 14) {
+        if (data.length <= period) return [];
+
+        let gain = 0;
+        let loss = 0;
+
+        for (let i = 1; i <= period; i++) {
+            const change = data[i].close - data[i - 1].close;
+            gain += Math.max(change, 0);
+            loss += Math.max(-change, 0);
+        }
+
+        let avgGain = gain / period;
+        let avgLoss = loss / period;
+
+        const result = [];
+
+        for (let i = period; i < data.length; i++) {
+            if (i > period) {
+                const change = data[i].close - data[i - 1].close;
+
+                avgGain =
+                    (avgGain * (period - 1) + Math.max(change, 0)) / period;
+
+                avgLoss =
+                    (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
+            }
+
+            const value = avgLoss === 0
+                ? 100
+                : 100 - 100 / (1 + avgGain / avgLoss);
+
+            result.push({ time: data[i].time, value });
+        }
+
+        return result;
+    }
+
+    function bollinger(data, period = 20, multiplier = 2) {
+        if (data.length < period) return { upper: [], lower: [] };
+
+        const upper = [];
+        const lower = [];
+
+        for (let i = period - 1; i < data.length; i++) {
+            const values = data
+                .slice(i - period + 1, i + 1)
+                .map((item) => item.close);
+
+            const mean = values.reduce((a, b) => a + b, 0) / period;
+
+            const variance = values.reduce(
+                (sum, value) => sum + Math.pow(value - mean, 2),
+                0
+            ) / period;
+
+            const deviation = Math.sqrt(variance);
+
+            upper.push({
+                time: data[i].time,
+                value: mean + multiplier * deviation
+            });
+
+            lower.push({
+                time: data[i].time,
+                value: mean - multiplier * deviation
+            });
+        }
+
+        return { upper, lower };
+    }
+
+    function atr(data, period = 14) {
+        if (data.length <= period) return null;
+
+        const ranges = [];
+
+        for (let i = 1; i < data.length; i++) {
+            const current = data[i];
+            const previous = data[i - 1];
+
+            ranges.push(Math.max(
+                current.high - current.low,
+                Math.abs(current.high - previous.close),
+                Math.abs(current.low - previous.close)
+            ));
+        }
+
+        const recent = ranges.slice(-period);
+        return recent.reduce((sum, value) => sum + value, 0) / recent.length;
+    }
+
+    function macd(data) {
+        const fast = ema(data, 12);
+        const slow = ema(data, 26);
+
+        if (!fast.length || !slow.length) return null;
+
+        const slowMap = new Map(slow.map((item) => [item.time, item.value]));
+
+        const line = fast
+            .filter((item) => slowMap.has(item.time))
+            .map((item) => ({
+                time: item.time,
+                value: item.value - slowMap.get(item.time)
+            }));
+
+        const signal = ema(
+            line.map((item) => ({
+                time: item.time,
+                close: item.value
+            })),
+            9
+        );
+
+        if (!line.length) return null;
+
+        return {
+            value: line.at(-1).value,
+            signal: signal.at(-1)?.value ?? null
+        };
+    }
+
+    function updateIndicators() {
+        const data = state.candles;
+        if (!data.length) return;
+
+        const sma20 = sma(data, 20);
+        const ema20 = ema(data, 20);
+        const rsi14 = rsi(data, 14);
+        const bands = bollinger(data, 20, 2);
+        const atr14 = atr(data, 14);
+        const macdData = macd(data);
+
+        if (state.smaSeries) {
+            state.smaSeries.setData(sma20);
+        }
+
+        if (state.emaSeries) {
+            state.emaSeries.setData(ema20);
+        }
+
+        if (state.bbUpperSeries) {
+            state.bbUpperSeries.setData(bands.upper);
+            state.bbLowerSeries.setData(bands.lower);
+        }
+
+        const rsiValue = rsi14.at(-1)?.value;
+        const emaValue = ema20.at(-1)?.value;
+
+        text("rsiValue", rsiValue == null ? "--" : rsiValue.toFixed(2));
+        text("emaValue", emaValue == null ? "--" : formatPrice(emaValue));
+        text("macdValue", macdData ? formatNumber(macdData.value, 4) : "--");
+        text("atrValue", atr14 == null ? "--" : formatPrice(atr14));
+
+        text("analyticsRSI", rsiValue == null ? "--" : rsiValue.toFixed(2));
+        text("analyticsEMA", emaValue == null ? "--" : formatPrice(emaValue));
+        text("analyticsMACD", macdData ? formatNumber(macdData.value, 4) : "--");
+        text("analyticsATR", atr14 == null ? "--" : formatPrice(atr14));
+    }
+
+    function toggleSeries(series, button) {
+        if (!series || !button) return;
+
+        const visible = !series.options().visible;
+
+        series.applyOptions({ visible });
+        button.classList.toggle("active", visible);
+    }
+
+    function bindIndicatorButtons() {
+        const smaButton = el("smaButton");
+        const emaButton = el("emaButton");
+        const bbButton = el("bbButton");
+        const volumeButton = el("volumeButton");
+
+        smaButton?.addEventListener("click", () =>
+            toggleSeries(state.smaSeries, smaButton)
+        );
+
+        emaButton?.addEventListener("click", () =>
+            toggleSeries(state.emaSeries, emaButton)
+        );
+
+        bbButton?.addEventListener("click", () => {
+            if (!state.bbUpperSeries || !state.bbLowerSeries) return;
+
+            const visible = !state.bbUpperSeries.options().visible;
+
+            state.bbUpperSeries.applyOptions({ visible });
+            state.bbLowerSeries.applyOptions({ visible });
+
+            bbButton.classList.toggle("active", visible);
+        });
+
+        volumeButton?.addEventListener("click", () => {
+            if (!state.volumeSeries) return;
+
+            const visible = !state.volumeSeries.options().visible;
+
+            state.volumeSeries.applyOptions({ visible });
+            volumeButton.classList.toggle("active", visible);
+        });
+    }
+
+    /* ================= MARKET ================= */
+
+    async function loadMarket() {
+        try {
+            const ticker = await fetchTicker(state.symbol);
+
+            state.ticker = ticker;
+
+            updateMarketHeader(ticker);
+
+            await Promise.allSettled([
+                loadChart(),
+                loadOrderBook(),
+                loadRecentTrades()
+            ]);
+
+            return ticker;
+        } catch (error) {
+            console.error("[RITEIL] Market:", error);
+            setConnection(false, "Market data unavailable");
+            return null;
+        }
+    }
+
+    function updateMarketHeader(ticker) {
+        const price = Number(ticker.lastPrice);
+        const change = Number(ticker.priceChangePercent);
+
+        text("currentPrice", formatPrice(price));
+        text("priceChange", percent(change));
+
+        const changeNode = el("priceChange");
+
+        if (changeNode) {
+            changeNode.classList.toggle("positive", change >= 0);
+            changeNode.classList.toggle("negative", change < 0);
+        }
+    }
+
+    async function loadOrderBook() {
+        const container = el("orderBook");
+        if (!container) return;
+
+        try {
+            const data = await fetchDepth(state.symbol);
+
+            const bids = data.bids.slice(0, 8);
+            const asks = data.asks.slice(0, 8);
+
+            const renderRows = (rows, side) => rows.map((row) => `
+                <div class="order-row ${side}">
+                    <span>${formatPrice(row[0])}</span>
+                    <span>${formatNumber(row[1], 5)}</span>
                 </div>
-            </div>
+            `).join("");
 
-            <div class="topbar-center">
-                <span class="connection-dot" id="connectionDot"></span>
-                <span id="connectionStatus">Connecting...</span>
-            </div>
-
-            <div class="topbar-user">
-                <span id="userEmail">User</span>
-                <button id="logoutButton" type="button">Logout</button>
-            </div>
-        </header>
-
-        <div class="main-layout">
-
-            <!-- SIDEBAR -->
-            <aside class="sidebar">
-                <div class="sidebar-label">WORKSPACE</div>
-
-                <button class="nav-item active" data-page="dashboard" type="button">
-                    <span>◫</span> Dashboard
-                </button>
-
-                <button class="nav-item" data-page="charts" type="button">
-                    <span>▥</span> Charts
-                </button>
-
-                <button class="nav-item" data-page="scanner" type="button">
-                    <span>⌕</span> Market Scanner
-                </button>
-
-                <button class="nav-item" data-page="analytics" type="button">
-                    <span>◈</span> Analytics
-                </button>
-
-                <div class="sidebar-label">COMMUNITY</div>
-
-                <button class="nav-item" data-page="chat" type="button">
-                    <span>▤</span> Community Chat
-                    <span class="nav-badge" id="chatBadge">LIVE</span>
-                </button>
-
-                <div class="sidebar-label">PERSONAL</div>
-
-                <button class="nav-item" data-page="watchlist" type="button">
-                    <span>☆</span> Watchlist
-                </button>
-
-                <button class="nav-item" data-page="profile" type="button">
-                    <span>◎</span> Profile & Settings
-                </button>
-
-                <div class="sidebar-bottom">
-                    <div class="sidebar-status">
-                        <span class="connection-dot"></span>
-                        <span>System operational</span>
-                    </div>
-                    <small>RITEIL TERMINAL V9.1</small>
+            container.innerHTML = `
+                <div class="order-side">
+                    <strong>ASKS</strong>
+                    ${renderRows(asks.reverse(), "negative")}
                 </div>
-            </aside>
+                <div class="order-side">
+                    <strong>BIDS</strong>
+                    ${renderRows(bids, "positive")}
+                </div>
+            `;
+        } catch (error) {
+            console.error("[RITEIL] Order book:", error);
+            container.textContent = "Order book unavailable.";
+        }
+    }
 
-            <!-- CONTENT -->
-            <main class="content">
+    async function loadRecentTrades() {
+        const container = el("recentTrades");
+        if (!container) return;
 
-                <!-- DASHBOARD -->
-                <section class="page active" id="page-dashboard">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">OVERVIEW</p>
-                            <h1>Market Overview</h1>
-                            <p>Cryptocurrency market intelligence</p>
-                        </div>
-                        <span class="live-label">● LIVE MARKET DATA</span>
+        try {
+            const trades = await fetchTrades(state.symbol);
+
+            container.innerHTML = trades.slice(-10).reverse().map((trade) => `
+                <div class="trade-row ${trade.isBuyerMaker ? "negative" : "positive"}">
+                    <span>${formatPrice(trade.price)}</span>
+                    <span>${formatNumber(trade.qty, 5)}</span>
+                    <span>${new Date(trade.time).toLocaleTimeString()}</span>
+                </div>
+            `).join("");
+        } catch (error) {
+            console.error("[RITEIL] Recent trades:", error);
+            container.textContent = "Recent trades unavailable.";
+        }
+    }
+
+    /* ================= DASHBOARD ================= */
+
+    async function loadDashboard() {
+        const pairs = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"];
+
+        const results = await Promise.allSettled(
+            pairs.map((symbol) => fetchTicker(symbol))
+        );
+
+        const ids = {
+            BTCUSDT: ["dashBTC", "dashBTCChange"],
+            ETHUSDT: ["dashETH", "dashETHChange"],
+            BNBUSDT: ["dashBNB", "dashBNBChange"],
+            SOLUSDT: ["dashSOL", "dashSOLChange"]
+        };
+
+        const rows = [];
+
+        results.forEach((result, index) => {
+            if (result.status !== "fulfilled") return;
+
+            const ticker = result.value;
+            const symbol = pairs[index];
+            const [priceId, changeId] = ids[symbol];
+            const change = Number(ticker.priceChangePercent);
+
+            text(priceId, formatPrice(ticker.lastPrice));
+            text(changeId, percent(change));
+
+            const changeElement = el(changeId);
+
+            if (changeElement) {
+                changeElement.classList.toggle("positive", change >= 0);
+                changeElement.classList.toggle("negative", change < 0);
+            }
+
+            rows.push({
+                symbol,
+                price: ticker.lastPrice,
+                change,
+                volume: ticker.quoteVolume
+            });
+        });
+
+        const table = el("dashboardMarkets");
+
+        if (table) {
+            table.innerHTML = rows.map((item) => `
+                <tr data-market-symbol="${escapeHTML(item.symbol)}">
+                    <td>${escapeHTML(item.symbol)}</td>
+                    <td>${formatPrice(item.price)}</td>
+                    <td class="${item.change >= 0 ? "positive" : "negative"}">
+                        ${percent(item.change)}
+                    </td>
+                    <td>${compact(item.volume)}</td>
+                </tr>
+            `).join("") || `
+                <tr><td colspan="4">Market data unavailable.</td></tr>
+            `;
+
+            $$("[data-market-symbol]", table).forEach((row) => {
+                row.addEventListener("click", () => {
+                    selectSymbol(row.dataset.marketSymbol);
+                    openPage("charts");
+                });
+            });
+        }
+
+        const activity = el("dashboardActivity");
+
+        if (activity) {
+            activity.textContent =
+                "Public market statistics are updated periodically.";
+        }
+    }
+
+    /* ================= SCANNER ================= */
+
+    async function loadScanner() {
+        const table = el("scannerTable");
+        if (!table) return;
+
+        table.innerHTML =
+            '<tr><td colspan="6">Loading market statistics...</td></tr>';
+
+        const results = await Promise.allSettled(
+            CONFIG.SYMBOLS.map(async (symbol) => ({
+                symbol,
+                ticker: await fetchTicker(symbol)
+            }))
+        );
+
+        const rows = results
+            .filter((result) => result.status === "fulfilled")
+            .map((result) => {
+                const { symbol, ticker } = result.value;
+
+                return {
+                    symbol,
+                    price: Number(ticker.lastPrice),
+                    change: Number(ticker.priceChangePercent),
+                    high: Number(ticker.highPrice),
+                    low: Number(ticker.lowPrice),
+                    volume: Number(ticker.quoteVolume)
+                };
+            })
+            .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+
+        table.innerHTML = rows.map((item) => `
+            <tr data-scanner-symbol="${escapeHTML(item.symbol)}">
+                <td>${escapeHTML(item.symbol)}</td>
+                <td>${formatPrice(item.price)}</td>
+                <td class="${item.change >= 0 ? "positive" : "negative"}">
+                    ${percent(item.change)}
+                </td>
+                <td>${formatPrice(item.high)}</td>
+                <td>${formatPrice(item.low)}</td>
+                <td>${compact(item.volume)}</td>
+            </tr>
+        `).join("") || `
+            <tr><td colspan="6">No scanner data available.</td></tr>
+        `;
+
+        $$("[data-scanner-symbol]", table).forEach((row) => {
+            row.addEventListener("click", () => {
+                selectSymbol(row.dataset.scannerSymbol);
+                openPage("charts");
+            });
+        });
+    }
+
+    /* ================= WATCHLIST ================= */
+
+    async function loadWatchlist() {
+        const table = el("watchlistTable");
+        if (!table) return;
+
+        const results = await Promise.allSettled(
+            state.watchlist.map(async (symbol) => ({
+                symbol,
+                ticker: await fetchTicker(symbol)
+            }))
+        );
+
+        const rows = results
+            .filter((result) => result.status === "fulfilled")
+            .map((result) => result.value);
+
+        table.innerHTML = rows.map(({ symbol, ticker }) => {
+            const change = Number(ticker.priceChangePercent);
+
+            return `
+                <tr>
+                    <td data-watch-symbol="${escapeHTML(symbol)}">
+                        ${escapeHTML(symbol)}
+                    </td>
+                    <td>${formatPrice(ticker.lastPrice)}</td>
+                    <td class="${change >= 0 ? "positive" : "negative"}">
+                        ${percent(change)}
+                    </td>
+                    <td>
+                        <button type="button"
+                            class="secondary-button"
+                            data-remove-symbol="${escapeHTML(symbol)}">
+                            Remove
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join("") || `
+            <tr><td colspan="4">Your watchlist is empty.</td></tr>
+        `;
+
+        $$("[data-watch-symbol]", table).forEach((cell) => {
+            cell.addEventListener("click", () => {
+                selectSymbol(cell.dataset.watchSymbol);
+                openPage("charts");
+            });
+        });
+
+        $$("[data-remove-symbol]", table).forEach((button) => {
+            button.addEventListener("click", () => {
+                removeWatchlist(button.dataset.removeSymbol);
+            });
+        });
+    }
+
+    function addWatchlist(symbol) {
+        const value = String(symbol || "").trim().toUpperCase();
+
+        if (!/^[A-Z0-9]{5,20}$/.test(value)) {
+            setNotice("Enter a valid market symbol.", "error");
+            return;
+        }
+
+        if (state.watchlist.includes(value)) {
+            setNotice("This symbol is already in your watchlist.", "info");
+            return;
+        }
+
+        state.watchlist.push(value);
+        state.settings.watchlist = state.watchlist;
+
+        saveSettings();
+        loadWatchlist();
+    }
+
+    function removeWatchlist(symbol) {
+        state.watchlist = state.watchlist.filter((item) => item !== symbol);
+        state.settings.watchlist = state.watchlist;
+
+        saveSettings();
+        loadWatchlist();
+    }
+
+    /* ================= CHAT ================= */
+
+    function renderMessage(message) {
+        const own = message.user_id === state.user?.id;
+        const name = escapeHTML(message.username || "User");
+        const content = escapeHTML(message.message || "");
+        const date = escapeHTML(formatDate(message.created_at));
+
+        return `
+            <article class="chat-message ${own ? "own-message" : ""}">
+                <div class="chat-message-header">
+                    <strong>${name}</strong>
+                    <small>${date}</small>
+                </div>
+                <div class="chat-message-text">${content}</div>
+            </article>
+        `;
+    }
+
+    async function loadChat() {
+        const container = el("chatMessages");
+
+        if (!container || !db || !state.user) return;
+
+        try {
+            const { data, error } = await db
+                .from("chat_messages")
+                .select("id,user_id,username,message,created_at")
+                .order("created_at", { ascending: true })
+                .limit(CONFIG.CHAT_LIMIT);
+
+            if (error) throw error;
+
+            container.innerHTML = (data || [])
+                .map(renderMessage)
+                .join("") || `
+                    <div class="chat-placeholder">
+                        <h3>Welcome to RITEIL Community</h3>
+                        <p>No messages yet.</p>
                     </div>
+                `;
 
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <span>BTC / USDT</span>
-                            <strong id="dashBTC">--</strong>
-                            <small id="dashBTCChange">Loading...</small>
-                        </div>
+            container.scrollTop = container.scrollHeight;
+            state.lastChatLoad = Date.now();
 
-                        <div class="stat-card">
-                            <span>ETH / USDT</span>
-                            <strong id="dashETH">--</strong>
-                            <small id="dashETHChange">Loading...</small>
-                        </div>
+        } catch (error) {
+            console.error("[RITEIL] Chat load:", error);
+            text("chatConnectionStatus", "Chat unavailable");
+        }
+    }
 
-                        <div class="stat-card">
-                            <span>BNB / USDT</span>
-                            <strong id="dashBNB">--</strong>
-                            <small id="dashBNBChange">Loading...</small>
-                        </div>
+    async function sendMessage(event) {
+        event.preventDefault();
 
-                        <div class="stat-card">
-                            <span>SOL / USDT</span>
-                            <strong id="dashSOL">--</strong>
-                            <small id="dashSOLChange">Loading...</small>
-                        </div>
-                    </div>
+        const input = el("chatInput");
+        const button = el("chatSendButton");
 
-                    <div class="panel">
-                        <div class="panel-heading">
-                            <div>
-                                <h2>Market Watch</h2>
-                                <p>Selected cryptocurrency pairs</p>
-                            </div>
-                            <button class="secondary-button" data-goto="charts" type="button">
-                                Open Charts
-                            </button>
-                        </div>
+        if (!input || !db || !state.user) return;
 
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Price</th>
-                                        <th>24H Change</th>
-                                        <th>24H Volume</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="dashboardMarkets">
-                                    <tr><td colspan="4">Loading market data...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+        const message = input.value.trim();
 
-                    <div class="panel">
-                        <div class="panel-heading">
-                            <div>
-                                <h2>Market Activity</h2>
-                                <p>Latest public market trades</p>
-                            </div>
-                        </div>
-                        <div id="dashboardActivity" class="activity-list">
-                            Waiting for market data...
-                        </div>
-                    </div>
-                </section>
+        if (!message) return;
 
-                <!-- CHARTS -->
-                <section class="page" id="page-charts">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">TECHNICAL ANALYSIS</p>
-                            <h1>Advanced Charts</h1>
-                            <p>Interactive market charts and indicators</p>
-                        </div>
-                    </div>
+        if (message.length > CONFIG.CHAT_MAX_LENGTH) {
+            setNotice("Message exceeds the maximum length.", "error");
+            return;
+        }
 
-                    <div class="chart-layout">
-                        <div class="chart-main panel">
+        const username =
+            state.user.user_metadata?.full_name ||
+            state.user.user_metadata?.name ||
+            state.user.email?.split("@")[0] ||
+            "User";
 
-                            <div class="asset-header">
-                                <div>
-                                    <h2 id="assetName">Bitcoin</h2>
-                                    <span id="assetSymbol">BTCUSDT</span>
-                                </div>
+        setLoading(button, true, "Sending...");
 
-                                <div class="asset-price">
-                                    <strong id="currentPrice">--</strong>
-                                    <span id="priceChange">--</span>
-                                </div>
-                            </div>
+        try {
+            const { error } = await db
+                .from("chat_messages")
+                .insert({
+                    user_id: state.user.id,
+                    username,
+                    message
+                });
 
-                            <div class="chart-toolbar">
-                                <div class="timeframes">
-                                    <button class="timeframe" data-timeframe="1m" type="button">1m</button>
-                                    <button class="timeframe" data-timeframe="5m" type="button">5m</button>
-                                    <button class="timeframe active" data-timeframe="15m" type="button">15m</button>
-                                    <button class="timeframe" data-timeframe="1h" type="button">1H</button>
-                                    <button class="timeframe" data-timeframe="4h" type="button">4H</button>
-                                    <button class="timeframe" data-timeframe="1d" type="button">1D</button>
-                                </div>
-                            </div>
+            if (error) throw error;
 
-                            <div class="drawing-toolbar">
-                                <button data-drawing="cursor" class="drawing-tool active" type="button">Cursor</button>
-                                <button data-drawing="trend" class="drawing-tool" type="button">Trend line</button>
-                                <button data-drawing="horizontal" class="drawing-tool" type="button">Horizontal</button>
-                                <button data-drawing="vertical" class="drawing-tool" type="button">Vertical</button>
-                                <button data-drawing="rectangle" class="drawing-tool" type="button">Rectangle</button>
-                                <button id="undoButton" type="button">Undo</button>
-                                <button id="clearButton" type="button">Clear</button>
-                            </div>
+            input.value = "";
+            await loadChat();
+        } catch (error) {
+            console.error("[RITEIL] Chat send:", error);
+            setNotice("Message could not be sent: " + error.message, "error");
+        } finally {
+            setLoading(button, false);
+        }
+    }
 
-                            <div id="chart" class="chart-container"></div>
+    function startRealtime() {
+        if (!db || !state.user) return;
 
-                            <div id="chartStatus" class="chart-status">
-                                Loading chart...
-                            </div>
+        stopRealtime();
 
-                            <div id="chartError" class="chart-error"></div>
+        state.chatChannel = db
+            .channel("riteil-beta10-chat")
+            .on(
+                "postgres_changes",
+                {
+                    event: "INSERT",
+                    schema: "public",
+                    table: "chat_messages"
+                },
+                () => {
+                    if (Date.now() - state.lastChatLoad > 500) {
+                        loadChat();
+                    }
+                }
+            )
+            .subscribe((status) => {
+                text(
+                    "chatConnectionStatus",
+                    status === "SUBSCRIBED"
+                        ? "Connected"
+                        : status === "CHANNEL_ERROR"
+                            ? "Connection error"
+                            : "Connecting..."
+                );
+            });
+    }
 
-                            <div class="chart-indicators">
-                                <button id="smaButton" class="indicator-button" type="button">SMA 20</button>
-                                <button id="emaButton" class="indicator-button" type="button">EMA 20</button>
-                                <button id="bbButton" class="indicator-button" type="button">Bollinger Bands</button>
-                                <button id="volumeButton" class="indicator-button active" type="button">Volume</button>
-                            </div>
+    function stopRealtime() {
+        if (db && state.chatChannel) {
+            db.removeChannel(state.chatChannel);
+            state.chatChannel = null;
+        }
+    }
 
-                            <div id="drawingHint" class="drawing-hint">
-                                Select a drawing tool to begin.
-                            </div>
-                        </div>
+    /* ================= DRAWING TOOLBAR ================= */
 
-                        <aside class="chart-sidebar">
-                            <div class="panel">
-                                <h3>Markets</h3>
-                                <input
-                                    id="marketSearch"
-                                    class="search-input"
-                                    type="search"
-                                    placeholder="Search assets..."
-                                    autocomplete="off"
-                                >
-                                <div id="coinList" class="coin-list"></div>
-                            </div>
+    function bindDrawingToolbar() {
+        $$("[data-drawing]").forEach((button) => {
+            button.addEventListener("click", () => {
+                $$("[data-drawing]").forEach((item) => {
+                    item.classList.toggle("active", item === button);
+                });
 
-                            <div class="panel">
-                                <h3>Market Information</h3>
-                                <div class="info-row">
-                                    <span>Open</span>
-                                    <strong id="openPrice">--</strong>
-                                </div>
-                                <div class="info-row">
-                                    <span>High</span>
-                                    <strong id="highPrice">--</strong>
-                                </div>
-                                <div class="info-row">
-                                    <span>Low</span>
-                                    <strong id="lowPrice">--</strong>
-                                </div>
-                                <div class="info-row">
-                                    <span>Volume</span>
-                                    <strong id="volume">--</strong>
-                                </div>
-                            </div>
-                        </aside>
-                    </div>
+                const hint = el("drawingHint");
 
-                    <div class="grid-two">
-                        <div class="panel">
-                            <h3>Order Book — Read Only</h3>
-                            <div id="orderBook" class="order-book">
-                                Loading order book...
-                            </div>
-                        </div>
+                if (hint) {
+                    hint.textContent =
+                        button.dataset.drawing === "cursor"
+                            ? "Cursor selected."
+                            : `${button.textContent.trim()} tool selected. Drawing interaction is not enabled in this beta.`;
+                }
+            });
+        });
 
-                        <div class="panel">
-                            <h3>Recent Trades</h3>
-                            <div id="recentTrades" class="recent-trades">
-                                Loading trades...
-                            </div>
-                        </div>
-                    </div>
+        el("undoButton")?.addEventListener("click", () => {
+            setNotice("No saved drawing actions are available in this beta.", "info");
+        });
 
-                    <div class="panel">
-                        <h3>Technical Indicators</h3>
-                        <div class="indicator-grid">
-                            <div class="indicator-card">
-                                <span>RSI (14)</span>
-                                <strong id="rsiValue">--</strong>
-                            </div>
-                            <div class="indicator-card">
-                                <span>MACD</span>
-                                <strong id="macdValue">--</strong>
-                            </div>
-                            <div class="indicator-card">
-                                <span>ATR (14)</span>
-                                <strong id="atrValue">--</strong>
-                            </div>
-                            <div class="indicator-card">
-                                <span>EMA (20)</span>
-                                <strong id="emaValue">--</strong>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+        el("clearButton")?.addEventListener("click", () => {
+            setNotice("Drawing layer is empty in this beta.", "info");
+        });
+    }
 
-                <!-- SCANNER -->
-                <section class="page" id="page-scanner">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">MARKET DATA</p>
-                            <h1>Market Scanner</h1>
-                            <p>Explore market movements and price statistics</p>
-                        </div>
-                    </div>
+    /* ================= MARKET REFRESH ================= */
 
-                    <div class="panel">
-                        <div class="panel-heading">
-                            <div>
-                                <h2>Market Scanner</h2>
-                                <p>Live public market statistics</p>
-                            </div>
-                            <button id="refreshScanner" class="secondary-button" type="button">
-                                Refresh
-                            </button>
-                        </div>
+    function startMarketRefresh() {
+        stopMarketRefresh();
 
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Last Price</th>
-                                        <th>24H Change</th>
-                                        <th>High</th>
-                                        <th>Low</th>
-                                        <th>Volume</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="scannerTable">
-                                    <tr><td colspan="6">Loading...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
+        state.marketTimer = window.setInterval(async () => {
+            if (!state.user) return;
 
-                <!-- ANALYTICS -->
-                <section class="page" id="page-analytics">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">INDICATOR MONITOR</p>
-                            <h1>Analytics</h1>
-                            <p>Technical data and market statistics</p>
-                        </div>
-                    </div>
+            try {
+                const ticker = await fetchTicker(state.symbol);
+                state.ticker = ticker;
+                updateMarketHeader(ticker);
 
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <span>RSI 14</span>
-                            <strong id="analyticsRSI">--</strong>
-                        </div>
-                        <div class="stat-card">
-                            <span>MACD</span>
-                            <strong id="analyticsMACD">--</strong>
-                        </div>
-                        <div class="stat-card">
-                            <span>ATR 14</span>
-                            <strong id="analyticsATR">--</strong>
-                        </div>
-                        <div class="stat-card">
-                            <span>EMA 20</span>
-                            <strong id="analyticsEMA">--</strong>
-                        </div>
-                    </div>
+                await loadDashboard();
+            } catch (error) {
+                console.warn("[RITEIL] Background refresh:", error.message);
+            }
+        }, CONFIG.MARKET_REFRESH_MS);
+    }
 
-                    <div class="panel">
-                        <h2>Analysis Information</h2>
-                        <p class="muted">
-                            Indicators are mathematical calculations based on historical
-                            market data. They are educational tools, not predictions
-                            or guarantees of future price movements.
-                        </p>
-                    </div>
-                </section>
+    function stopMarketRefresh() {
+        if (state.marketTimer) {
+            window.clearInterval(state.marketTimer);
+            state.marketTimer = null;
+        }
+    }
 
-                <!-- COMMUNITY CHAT -->
-                <section class="page" id="page-chat">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">COMMUNITY</p>
-                            <h1>Community Chat</h1>
-                            <p>Discuss markets with other RITEIL users</p>
-                        </div>
-                        <span class="live-label">● LIVE CHAT</span>
-                    </div>
+    /* ================= EVENT BINDING ================= */
 
-                    <div class="chat-layout panel">
-                        <div class="chat-topbar">
-                            <div>
-                                <strong>General Discussion</strong>
-                                <small>RITEIL Community</small>
-                            </div>
-                            <span id="chatConnectionStatus">Connecting...</span>
-                        </div>
+    function bindEvents() {
+        el("googleLoginButton")?.addEventListener("click", loginGoogle);
+        el("logoutButton")?.addEventListener("click", logout);
 
-                        <div id="chatMessages" class="chat-messages" aria-live="polite">
-                            <div class="chat-placeholder">
-                                <h3>Welcome to RITEIL Community</h3>
-                                <p>Messages will appear here.</p>
-                            </div>
-                        </div>
+        el("chatForm")?.addEventListener("submit", sendMessage);
 
-                        <div id="chatNotice" class="chat-notice" role="status"></div>
+        el("themeSelect")?.addEventListener("change", (event) => {
+            changeTheme(event.target.value);
+        });
 
-                        <form id="chatForm" class="chat-form">
-                            <input
-                                id="chatInput"
-                                type="text"
-                                maxlength="1000"
-                                placeholder="Write a message..."
-                                autocomplete="off"
-                                required
-                            >
-                            <button id="chatSendButton" type="submit">Send</button>
-                        </form>
+        $$("[data-page]").forEach((button) => {
+            button.addEventListener("click", () => {
+                openPage(button.dataset.page);
+            });
+        });
 
-                        <small class="chat-rules">
-                            Be respectful. Do not share passwords, private information,
-                            or misleading financial claims.
-                        </small>
-                    </div>
-                </section>
+        $$("[data-goto]").forEach((button) => {
+            button.addEventListener("click", () => {
+                openPage(button.dataset.goto);
+            });
+        });
 
-                <!-- WATCHLIST -->
-                <section class="page" id="page-watchlist">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">PERSONAL WORKSPACE</p>
-                            <h1>Watchlist</h1>
-                            <p>Your saved market pairs</p>
-                        </div>
-                    </div>
+        $$("[data-timeframe]").forEach((button) => {
+            button.addEventListener("click", () => {
+                changeInterval(button.dataset.timeframe);
+            });
+        });
 
-                    <div class="panel">
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Price</th>
-                                        <th>24H Change</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="watchlistTable">
-                                    <tr><td colspan="4">Your watchlist is empty.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
+        el("refreshScanner")?.addEventListener("click", loadScanner);
 
-                <!-- PROFILE -->
-                <section class="page" id="page-profile">
-                    <div class="page-heading">
-                        <div>
-                            <p class="eyebrow">ACCOUNT</p>
-                            <h1>Profile & Settings</h1>
-                            <p>Manage your RITEIL account</p>
-                        </div>
-                    </div>
+        el("marketSearch")?.addEventListener("input", (event) => {
+            const query = event.target.value.trim().toUpperCase();
 
-                    <div class="panel">
-                        <h2>Account</h2>
-                        <div class="info-row">
-                            <span>Email</span>
-                            <strong id="profileEmail">--</strong>
-                        </div>
-                        <div class="info-row">
-                            <span>Authentication</span>
-                            <strong>Google</strong>
-                        </div>
-                    </div>
+            const list = el("coinList");
+            if (!list) return;
 
-                    <div class="panel">
-                        <h2>Appearance</h2>
-                        <div class="settings-row">
-                            <label for="themeSelect">Theme</label>
-                            <select id="themeSelect">
-                                <option value="dark">Dark</option>
-                                <option value="midnight">Midnight</option>
-                                <option value="light">Light</option>
-                            </select>
-                        </div>
-                    </div>
+            const filtered = CONFIG.SYMBOLS.filter((symbol) =>
+                symbol.includes(query)
+            );
 
-                    <div class="panel">
-                        <h2>Data Synchronization</h2>
-                        <p class="muted">
-                            Your chart drawings and settings are saved to your account.
-                        </p>
-                        <span id="saveStatus">Cloud sync ready</span>
-                    </div>
-                </section>
+            list.innerHTML = filtered.map((symbol) => `
+                <button type="button"
+                    class="coin-item"
+                    data-coin="${escapeHTML(symbol)}">
+                    ${escapeHTML(symbol)}
+                </button>
+            `).join("");
 
-            </main>
-        </div>
-    </div>
+            $$("[data-coin]", list).forEach((button) => {
+                button.addEventListener("click", () => {
+                    selectSymbol(button.dataset.coin);
+                });
+            });
+        });
 
-    <script src="script.js?v=9.1"></script>
-</body>
-</html>
+        el("marketSearch")?.dispatchEvent(new Event("input"));
+
+        el("addWatchlistButton")?.addEventListener("click", () => {
+            const input = el("watchlistSymbolInput");
+            if (!input) return;
+
+            addWatchlist(input.value);
+            input.value = "";
+        });
+
+        el("saveSettingsButton")?.addEventListener("click", saveSettings);
+
+        bindIndicatorButtons();
+        bindDrawingToolbar();
+    }
+
+    /* ================= PUBLIC API ================= */
+
+    window.RITEIL = Object.freeze({
+        version: "BETA 10.0",
+
+        openPage,
+        selectSymbol,
+        changeInterval,
+        loadMarket,
+        loadScanner,
+        loadWatchlist,
+        loadChat,
+        saveSettings,
+        logout,
+
+        getState() {
+            return {
+                user: state.user,
+                symbol: state.symbol,
+                interval: state.interval,
+                watchlist: [...state.watchlist],
+                currentVersion: "BETA 10.0"
+            };
+        }
+    });
+
+    /* ================= BOOT ================= */
+
+    async function boot() {
+        bindEvents();
+
+        if (!db) {
+            showAuth();
+            setNotice("Supabase configuration is unavailable.", "error");
+            return;
+        }
+
+        await initializeAuth();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", boot, { once: true });
+    } else {
+        boot();
+    }
+
+})();
