@@ -1,14 +1,35 @@
+"use strict";
 
 // ==========================================
-// RITEIL TRADING V3.2
-// Lightweight Charts 4.2.3
+// RITEIL TRADING V4.0
+// SUPABASE + GOOGLE AUTHENTICATION
 // ==========================================
 
 const BINANCE_API = "https://data-api.binance.vision/api/v3/klines";
 const TWELVE_DATA_API = "https://api.twelvedata.com/time_series";
-
-// ВСТАВЬ СВОЙ НОВЫЙ КЛЮЧ МЕЖДУ КАВЫЧКАМИ
 const TWELVE_DATA_KEY = "";
+
+// Supabase: используем только Publishable Key.
+// Secret Key никогда не помещай в браузерный код.
+const SUPABASE_URL = "https://avnbuowbqnezslwercvo.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY =
+    "sb_publishable_bCy1Ze8u_PjeaYabAUvRPQ_zvT1v-YP";
+
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY,
+    {
+        auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true
+        }
+    }
+);
+
+// ==========================================
+// СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+// ==========================================
 
 const coins = [
     { symbol: "BTCUSDT", name: "Bitcoin", short: "BTC", provider: "binance" },
@@ -24,35 +45,291 @@ let currentInterval = "15m";
 let candles = [];
 let showSMA = false;
 let refreshTimer = null;
+
 let activeTool = "cursor";
 let drawingStart = null;
 let drawings = [];
 let drawingSeries = [];
 
+let currentUser = null;
+let cloudLoaded = false;
+let cloudSaveQueue = Promise.resolve();
+
+let cloudData = {
+    drawings: {},
+    settings: {}
+};
+
+// ==========================================
+// ЭЛЕМЕНТЫ
+// ==========================================
+
+const authScreen = document.getElementById("authScreen");
+const appShell = document.getElementById("appShell");
+const authMessage = document.getElementById("authMessage");
+const googleLoginButton = document.getElementById("googleLoginButton");
+
 const chartElement = document.getElementById("chart");
+
+// ==========================================
+// АВТОРИЗАЦИЯ GOOGLE
+// ==========================================
+
+googleLoginButton.addEventListener("click", async () => {
+    googleLoginButton.disabled = true;
+    authMessage.textContent = "Переход к авторизации Google...";
+
+    try {
+        const redirectUrl =
+            window.location.origin + window.location.pathname;
+
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+            provider: "google",
+            options: {
+                redirectTo: redirectUrl
+            }
+        });
+
+        if (error) throw error;
+
+    } catch (error) {
+        console.error("Google login error:", error);
+        authMessage.textContent =
+            "Ошибка входа: " + error.message;
+        googleLoginButton.disabled = false;
+    }
+});
+
+// ==========================================
+// ВЫХОД
+// ==========================================
+
+document.getElementById("logoutButton").addEventListener("click", async () => {
+    const { error } = await supabaseClient.auth.signOut();
+
+    if (error) {
+        console.error("Logout error:", error);
+        alert("Не удалось выйти: " + error.message);
+    }
+});
+
+// ==========================================
+// ОБРАБОТКА СЕССИИ
+// ==========================================
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+        currentUser = null;
+        cloudLoaded = false;
+        appShell.hidden = true;
+        authScreen.hidden = false;
+        authMessage.textContent = "Вы вышли из аккаунта.";
+        return;
+    }
+
+    if (session && session.user) {
+        currentUser = session.user;
+
+        // Запускаем обработку после завершения auth callback.
+        setTimeout(() => {
+            openApplication(session.user);
+        }, 0);
+    }
+});
+
+// ==========================================
+// ЗАПУСК ПРИЛОЖЕНИЯ ПОСЛЕ ВХОДА
+// ==========================================
+
+let openingApplication = false;
+
+async function openApplication(user) {
+    if (openingApplication) return;
+
+    openingApplication = true;
+
+    try {
+        currentUser = user;
+
+        authScreen.hidden = true;
+        appShell.hidden = false;
+
+        document.getElementById("userEmail").textContent =
+            user.email || "Google user";
+
+        await loadCloudData();
+
+        const savedSymbol = cloudData.settings.symbol;
+        const savedInterval = cloudData.settings.interval;
+
+        if (savedSymbol) {
+            const foundCoin = coins.find(
+                coin => coin.symbol === savedSymbol
+            );
+
+            if (foundCoin) currentCoin = foundCoin;
+        }
+
+        if (savedInterval &&
+            ["1m", "5m", "15m", "1h", "4h", "1d"].includes(savedInterval)) {
+            currentInterval = savedInterval;
+        }
+
+        showSMA = cloudData.settings.showSMA === true;
+
+        document.querySelectorAll("[data-interval]").forEach(button => {
+            button.classList.toggle(
+                "active",
+                button.dataset.interval === currentInterval
+            );
+        });
+
+        document.getElementById("smaState").textContent =
+            showSMA ? "ON" : "OFF";
+
+        renderCoins();
+
+        // Приложение было скрыто до авторизации.
+        // Поэтому сначала обновляем размер графика.
+        setTimeout(async () => {
+            chart.applyOptions({
+                width: chartElement.clientWidth
+            });
+
+            await loadMarket();
+        }, 100);
+
+    } catch (error) {
+        console.error("Application startup error:", error);
+        authMessage.textContent =
+            "Не удалось загрузить приложение: " + error.message;
+    } finally {
+        openingApplication = false;
+    }
+}
+
+// ==========================================
+// ОБЛАЧНАЯ ЗАГРУЗКА SUPABASE
+// ==========================================
+
+async function loadCloudData() {
+    if (!currentUser) return;
+
+    cloudLoaded = false;
+
+    const { data, error } = await supabaseClient
+        .from("user_data")
+        .select("drawings, settings")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+    if (error) {
+        console.error("Cloud load error:", error);
+        throw error;
+    }
+
+    if (data) {
+        cloudData.drawings =
+            data.drawings && typeof data.drawings === "object"
+                ? data.drawings
+                : {};
+
+        cloudData.settings =
+            data.settings && typeof data.settings === "object"
+                ? data.settings
+                : {};
+    } else {
+        cloudData = {
+            drawings: {},
+            settings: {}
+        };
+    }
+
+    cloudLoaded = true;
+}
+
+// ==========================================
+// ОБЛАЧНОЕ СОХРАНЕНИЕ
+// ==========================================
+
+async function saveCloudData() {
+    if (!currentUser || !cloudLoaded) return;
+
+    cloudSaveQueue = cloudSaveQueue
+        .catch(() => {})
+        .then(async () => {
+            const payload = {
+                user_id: currentUser.id,
+                drawings: JSON.parse(JSON.stringify(cloudData.drawings)),
+                settings: { ...cloudData.settings },
+                updated_at: new Date().toISOString()
+            };
+
+            const { error } = await supabaseClient
+                .from("user_data")
+                .upsert(payload, {
+                    onConflict: "user_id"
+                });
+
+            if (error) throw error;
+        });
+
+    try {
+        await cloudSaveQueue;
+    } catch (error) {
+        console.error("Cloud save error:", error);
+    }
+}
+
+// ==========================================
+// СОХРАНЕНИЕ НАСТРОЕК
+// ==========================================
+
+function saveSettings() {
+    if (!cloudLoaded) return;
+
+    cloudData.settings = {
+        ...cloudData.settings,
+        symbol: currentCoin.symbol,
+        interval: currentInterval,
+        showSMA: showSMA
+    };
+
+    saveCloudData();
+}
+
+// ==========================================
+// ГРАФИК
+// ==========================================
 
 const chart = LightweightCharts.createChart(chartElement, {
     width: chartElement.clientWidth,
     height: 510,
+
     layout: {
         background: { color: "#101925" },
         textColor: "#9aaac0"
     },
+
     grid: {
         vertLines: { color: "#1b2939" },
         horzLines: { color: "#1b2939" }
     },
+
     crosshair: {
         mode: LightweightCharts.CrosshairMode.Normal
     },
+
     rightPriceScale: {
         borderColor: "#26364b"
     },
+
     timeScale: {
         borderColor: "#26364b",
         timeVisible: true,
         secondsVisible: false
     },
+
     handleScroll: true,
     handleScale: true
 });
@@ -98,19 +375,30 @@ function renderCoins() {
             button.classList.add("selected");
         }
 
-        button.innerHTML = `
-            <span class="coin-left">
-                <span class="coin-name">${coin.name}</span>
-                <span class="coin-symbol">${coin.short}</span>
-            </span>
-            <span class="coin-price">›</span>
-        `;
+        const left = document.createElement("span");
+        left.className = "coin-left";
 
-        button.onclick = () => {
+        const name = document.createElement("span");
+        name.className = "coin-name";
+        name.textContent = coin.name;
+
+        const symbol = document.createElement("span");
+        symbol.className = "coin-symbol";
+        symbol.textContent = coin.short;
+
+        const arrow = document.createElement("span");
+        arrow.className = "coin-price";
+        arrow.textContent = "›";
+
+        left.append(name, symbol);
+        button.append(left, arrow);
+
+        button.addEventListener("click", () => {
             currentCoin = coin;
             renderCoins();
+            saveSettings();
             loadMarket();
-        };
+        });
 
         list.appendChild(button);
     });
@@ -141,7 +429,7 @@ function getIntervalForTwelveData(interval) {
 }
 
 // ==========================================
-// ЗАГРУЗКА BINANCE
+// BINANCE
 // ==========================================
 
 async function loadBinance() {
@@ -168,13 +456,14 @@ async function loadBinance() {
 }
 
 // ==========================================
-// ЗАГРУЗКА XAU/USD
+// XAU/USD
 // ==========================================
 
 async function loadGold() {
-    if (!TWELVE_DATA_KEY ||
-        TWELVE_DATA_KEY === "ВСТАВЬ_НОВЫЙ_КЛЮЧ_СЮДА") {
-        throw new Error("Добавь API-ключ Twelve Data в script.js.");
+    if (!TWELVE_DATA_KEY) {
+        throw new Error(
+            "Для XAU/USD нужен отдельный API-ключ Twelve Data."
+        );
     }
 
     const interval = getIntervalForTwelveData(currentInterval);
@@ -203,7 +492,7 @@ async function loadGold() {
         );
     }
 
-    const result = data.values.map(item => {
+    return data.values.map(item => {
         const timestamp = Date.parse(
             item.datetime.replace(" ", "T") + "Z"
         );
@@ -223,12 +512,6 @@ async function loadGold() {
         Number.isFinite(candle.low) &&
         Number.isFinite(candle.close)
     ).sort((a, b) => a.time - b.time);
-
-    if (!result.length) {
-        throw new Error("История свечей XAU/USD пустая.");
-    }
-
-    return result;
 }
 
 // ==========================================
@@ -266,6 +549,7 @@ async function loadMarket() {
 
         updateChart();
         updateInformation();
+
         chart.timeScale().fitContent();
 
         document.getElementById("chartStatus").textContent =
@@ -442,24 +726,25 @@ function updateInformation() {
 }
 
 // ==========================================
-// РИСОВАНИЕ
+// РИСУНКИ: КЛЮЧ ДЛЯ КАЖДОЙ ПАРЫ И ТАЙМФРЕЙМА
 // ==========================================
 
 function storageKey() {
-    return "riteil_drawings_" +
-        currentCoin.symbol + "_" + currentInterval;
+    return currentCoin.symbol + "_" + currentInterval;
 }
 
 function saveDrawings() {
-    try {
-        localStorage.setItem(
-            storageKey(),
-            JSON.stringify(drawings)
-        );
-    } catch (error) {
-        console.warn("Не удалось сохранить рисунки", error);
-    }
+    if (!cloudLoaded) return;
+
+    cloudData.drawings[storageKey()] =
+        JSON.parse(JSON.stringify(drawings));
+
+    saveCloudData();
 }
+
+// ==========================================
+// ОТРИСОВКА РИСУНКОВ
+// ==========================================
 
 function clearDrawingSeries() {
     drawingSeries.forEach(series => {
@@ -538,22 +823,18 @@ function drawSavedItem(item) {
     }
 }
 
+// ==========================================
+// ВОССТАНОВЛЕНИЕ РИСУНКОВ ИЗ SUPABASE
+// ==========================================
+
 function restoreDrawings() {
     clearDrawingSeries();
 
-    try {
-        const saved = JSON.parse(
-            localStorage.getItem(storageKey()) || "[]"
-        );
+    const saved = cloudData.drawings[storageKey()];
 
-        drawings = Array.isArray(saved) ? saved : [];
+    drawings = Array.isArray(saved) ? saved : [];
 
-        drawings.forEach(drawSavedItem);
-
-    } catch (error) {
-        drawings = [];
-        console.warn("Ошибка загрузки рисунков", error);
-    }
+    drawings.forEach(drawSavedItem);
 }
 
 function finishDrawing(item) {
@@ -561,6 +842,10 @@ function finishDrawing(item) {
     drawSavedItem(item);
     saveDrawings();
 }
+
+// ==========================================
+// КООРДИНАТЫ ГРАФИКА
+// ==========================================
 
 function getChartPoint(param) {
     if (!param || !param.point || !param.time) return null;
@@ -585,6 +870,10 @@ function getChartPoint(param) {
 
     return { time, price };
 }
+
+// ==========================================
+// ИНСТРУМЕНТЫ РИСОВАНИЯ
+// ==========================================
 
 function setTool(tool) {
     activeTool = tool;
@@ -616,6 +905,7 @@ document.querySelectorAll("[data-tool]").forEach(button => {
 
 chart.subscribeClick(param => {
     if (activeTool === "cursor") return;
+    if (!cloudLoaded) return;
 
     const point = getChartPoint(param);
 
@@ -683,11 +973,11 @@ chart.subscribeClick(param => {
     }
 
     document.getElementById("drawingHint").textContent =
-        "Рисунок добавлен. Он сохранён в этом браузере.";
+        "Рисунок добавлен и сохранён в облаке.";
 });
 
 // ==========================================
-// UNDO И CLEAR
+// UNDO
 // ==========================================
 
 document.getElementById("undoButton").addEventListener("click", () => {
@@ -697,6 +987,10 @@ document.getElementById("undoButton").addEventListener("click", () => {
     saveDrawings();
     restoreDrawings();
 });
+
+// ==========================================
+// CLEAR
+// ==========================================
 
 document.getElementById("clearButton").addEventListener("click", () => {
     if (!drawings.length) return;
@@ -725,6 +1019,7 @@ document.querySelectorAll("[data-interval]").forEach(button => {
         button.classList.add("active");
         currentInterval = button.dataset.interval;
 
+        saveSettings();
         loadMarket();
     });
 });
@@ -740,24 +1035,50 @@ document.getElementById("smaButton").addEventListener("click", () => {
         showSMA ? "ON" : "OFF";
 
     updateSMA();
+    saveSettings();
 });
 
 // ==========================================
-// ИЗМЕНЕНИЕ РАЗМЕРА ОКНА
+// РАЗМЕР ОКНА
 // ==========================================
 
 if (window.ResizeObserver) {
     new ResizeObserver(() => {
-        chart.applyOptions({
-            width: chartElement.clientWidth
-        });
+        if (!appShell.hidden) {
+            chart.applyOptions({
+                width: chartElement.clientWidth
+            });
+        }
     }).observe(chartElement);
 }
 
 // ==========================================
-// ЗАПУСК
+// ПЕРВИЧНАЯ ПРОВЕРКА СЕССИИ
 // ==========================================
 
-renderCoins();
+async function checkExistingSession() {
+    try {
+        const { data, error } =
+            await supabaseClient.auth.getSession();
+
+        if (error) throw error;
+
+        if (data.session && data.session.user) {
+            await openApplication(data.session.user);
+        } else {
+            authScreen.hidden = false;
+            appShell.hidden = true;
+        }
+
+    } catch (error) {
+        console.error("Session check error:", error);
+        authMessage.textContent =
+            "Не удалось проверить вход: " + error.message;
+    }
+}
+
+checkExistingSession();
+
+setTool("cursor");
 loadMarket();
 setTool("cursor");
