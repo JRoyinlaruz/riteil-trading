@@ -1,498 +1,398 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RITEIL | Market Intelligence Terminal</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080e18">
+  <title>RITEIL TRADING — Market Intelligence</title>
 
-    <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css">
 
-    <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="script.js" defer></script>
 </head>
+
 <body>
+  <!-- AUTH -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-mark">R</div>
+      <div class="brand-name">RITEIL <span>TRADING</span></div>
+      <p class="auth-subtitle">Market Intelligence Terminal</p>
 
-    <!-- AUTHENTICATION -->
-    <section id="authScreen" class="auth-screen">
-        <div class="auth-card">
-            <div class="brand-logo">R</div>
-            <h1>RITEIL</h1>
-            <p>Market Intelligence Terminal</p>
+      <h1>Добро пожаловать</h1>
+      <p class="muted">Войдите, чтобы открыть аналитическую панель.</p>
 
-            <button id="googleLoginButton" class="google-button">
-                <span>G</span> Continue with Google
-            </button>
+      <button id="googleLoginButton" class="google-button">
+        <span class="google-icon">G</span>
+        Продолжить с Google
+      </button>
 
-            <div id="authMessage" class="auth-message"></div>
-            <small>Market analytics platform</small>
-        </div>
-    </section>
-
-    <!-- APPLICATION -->
-    <div id="appShell" class="app-shell" style="display:none">
-
-        <!-- TOPBAR -->
-        <header class="topbar">
-            <div class="topbar-brand">
-                <div class="brand-icon">R</div>
-                <div>
-                    <strong>RITEIL</strong>
-                    <small>INTELLIGENCE TERMINAL</small>
-                </div>
-            </div>
-
-            <div class="topbar-center">
-                <span class="connection-dot" id="connectionDot"></span>
-                <span id="connectionStatus">Connecting...</span>
-            </div>
-
-            <div class="topbar-user">
-                <span id="userEmail">User</span>
-                <button id="logoutButton">Logout</button>
-            </div>
-        </header>
-
-        <!-- MAIN LAYOUT -->
-        <div class="main-layout">
-
-            <!-- SIDEBAR -->
-            <aside class="sidebar">
-                <div class="sidebar-label">WORKSPACE</div>
-
-                <button class="nav-item active" data-page="dashboard">
-                    <span>◫</span> Dashboard
-                </button>
-
-                <button class="nav-item" data-page="charts">
-                    <span>▥</span> Charts
-                </button>
-
-                <button class="nav-item" data-page="scanner">
-                    <span>⌕</span> Market Scanner
-                </button>
-
-                <button class="nav-item" data-page="analytics">
-                    <span>◈</span> Analytics
-                </button>
-
-                <div class="sidebar-label">COMMUNITY</div>
-
-                <button class="nav-item" data-page="chat">
-                    <span>▤</span> Community Chat
-                    <span class="nav-badge" id="chatBadge">LIVE</span>
-                </button>
-
-                <div class="sidebar-label">PERSONAL</div>
-
-                <button class="nav-item" data-page="watchlist">
-                    <span>☆</span> Watchlist
-                </button>
-
-                <button class="nav-item" data-page="profile">
-                    <span>◎</span> Profile & Settings
-                </button>
-
-                <div class="sidebar-bottom">
-                    <div class="sidebar-status">
-                        <span class="connection-dot"></span>
-                        <span>System operational</span>
-                    </div>
-                    <small>RITEIL TERMINAL V8.0</small>
-                </div>
-            </aside>
-
-            <!-- CONTENT -->
-            <main class="content">
-
-                <!-- DASHBOARD -->
-                <section class="page active" id="page-dashboard">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Market Overview</h1>
-                            <p>Real-time cryptocurrency market intelligence</p>
-                        </div>
-                        <span class="live-label">● LIVE MARKET DATA</span>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <span>BTC / USDT</span>
-                            <strong id="dashBTC">--</strong>
-                            <small id="dashBTCChange">Loading...</small>
-                        </div>
-
-                        <div class="stat-card">
-                            <span>ETH / USDT</span>
-                            <strong id="dashETH">--</strong>
-                            <small id="dashETHChange">Loading...</small>
-                        </div>
-
-                        <div class="stat-card">
-                            <span>BNB / USDT</span>
-                            <strong id="dashBNB">--</strong>
-                            <small id="dashBNBChange">Loading...</small>
-                        </div>
-
-                        <div class="stat-card">
-                            <span>SOL / USDT</span>
-                            <strong id="dashSOL">--</strong>
-                            <small id="dashSOLChange">Loading...</small>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <div class="panel-heading">
-                            <div>
-                                <h2>Market Watch</h2>
-                                <p>Selected cryptocurrency pairs</p>
-                            </div>
-                            <button class="secondary-button" data-goto="charts">
-                                Open Charts
-                            </button>
-                        </div>
-
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Price</th>
-                                        <th>24H Change</th>
-                                        <th>24H Volume</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="dashboardMarkets">
-                                    <tr><td colspan="4">Loading market data...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <div class="panel-heading">
-                            <div>
-                                <h2>Market Activity</h2>
-                                <p>Latest public market trades</p>
-                            </div>
-                        </div>
-                        <div id="dashboardActivity" class="activity-list">
-                            Waiting for market data...
-                        </div>
-                    </div>
-                </section>
-
-                <!-- CHARTS -->
-                <section class="page" id="page-charts">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Advanced Charts</h1>
-                            <p>Technical market analysis</p>
-                        </div>
-                    </div>
-
-                    <div class="chart-layout">
-                        <div class="chart-main panel">
-                            <div class="asset-header">
-                                <div>
-                                    <h2 id="assetName">Bitcoin</h2>
-                                    <span id="assetSymbol">BTCUSDT</span>
-                                </div>
-
-                                <div class="asset-price">
-                                    <strong id="currentPrice">--</strong>
-                                    <span id="priceChange">--</span>
-                                </div>
-                            </div>
-
-                            <div class="chart-toolbar">
-                                <div class="timeframes">
-                                    <button class="timeframe active" data-timeframe="1m">1m</button>
-                                    <button class="timeframe" data-timeframe="5m">5m</button>
-                                    <button class="timeframe" data-timeframe="15m">15m</button>
-                                    <button class="timeframe" data-timeframe="1h">1H</button>
-                                    <button class="timeframe" data-timeframe="4h">4H</button>
-                                    <button class="timeframe" data-timeframe="1d">1D</button>
-                                </div>
-                            </div>
-
-                            <div class="drawing-toolbar">
-                                <button data-drawing="cursor" class="drawing-tool active">Cursor</button>
-                                <button data-drawing="trend">Trend line</button>
-                                <button data-drawing="horizontal">Horizontal</button>
-                                <button data-drawing="vertical">Vertical</button>
-                                <button data-drawing="rectangle">Rectangle</button>
-                                <button id="undoButton">Undo</button>
-                                <button id="clearButton">Clear</button>
-                            </div>
-
-                            <div id="chart" class="chart-container"></div>
-
-                            <div id="chartStatus" class="chart-status">
-                                Loading chart...
-                            </div>
-
-                            <div id="chartError" class="chart-error"></div>
-
-                            <div class="chart-indicators">
-                                <button id="smaButton" class="indicator-button">SMA 20</button>
-                                <button id="emaButton" class="indicator-button">EMA 20</button>
-                                <button id="bbButton" class="indicator-button">Bollinger Bands</button>
-                                <button id="volumeButton" class="indicator-button active">Volume</button>
-                            </div>
-
-                            <div id="drawingHint" class="drawing-hint">
-                                Select a drawing tool to begin.
-                            </div>
-                        </div>
-
-                        <aside class="chart-sidebar">
-                            <div class="panel">
-                                <h3>Markets</h3>
-                                <input id="marketSearch" class="search-input"
-                                       placeholder="Search assets...">
-                                <div id="coinList" class="coin-list"></div>
-                            </div>
-
-                            <div class="panel">
-                                <h3>Market Information</h3>
-                                <div class="info-row"><span>Open</span><strong id="openPrice">--</strong></div>
-                                <div class="info-row"><span>High</span><strong id="highPrice">--</strong></div>
-                                <div class="info-row"><span>Low</span><strong id="lowPrice">--</strong></div>
-                                <div class="info-row"><span>Volume</span><strong id="volume">--</strong></div>
-                            </div>
-                        </aside>
-                    </div>
-
-                    <div class="grid-two">
-                        <div class="panel">
-                            <h3>Order Book — Read Only</h3>
-                            <div id="orderBook" class="order-book">
-                                Loading order book...
-                            </div>
-                        </div>
-
-                        <div class="panel">
-                            <h3>Recent Trades</h3>
-                            <div id="recentTrades" class="recent-trades">
-                                Loading trades...
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <h3>Technical Indicators</h3>
-                        <div class="indicator-grid">
-                            <div class="indicator-card">
-                                <span>RSI (14)</span>
-                                <strong id="rsiValue">--</strong>
-                            </div>
-                            <div class="indicator-card">
-                                <span>MACD</span>
-                                <strong id="macdValue">--</strong>
-                            </div>
-                            <div class="indicator-card">
-                                <span>ATR (14)</span>
-                                <strong id="atrValue">--</strong>
-                            </div>
-                            <div class="indicator-card">
-                                <span>EMA (20)</span>
-                                <strong id="emaValue">--</strong>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- SCANNER -->
-                <section class="page" id="page-scanner">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Market Scanner</h1>
-                            <p>Explore market movements and price statistics</p>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <div class="panel-heading">
-                            <h2>Market Scanner</h2>
-                            <button id="refreshScanner" class="secondary-button">Refresh</button>
-                        </div>
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Last Price</th>
-                                        <th>24H Change</th>
-                                        <th>High</th>
-                                        <th>Low</th>
-                                        <th>Volume</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="scannerTable">
-                                    <tr><td colspan="6">Loading...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- ANALYTICS -->
-                <section class="page" id="page-analytics">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Analytics</h1>
-                            <p>Technical data and market statistics</p>
-                        </div>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <span>RSI 14</span>
-                            <strong id="analyticsRSI">--</strong>
-                        </div>
-                        <div class="stat-card">
-                            <span>MACD</span>
-                            <strong id="analyticsMACD">--</strong>
-                        </div>
-                        <div class="stat-card">
-                            <span>ATR 14</span>
-                            <strong id="analyticsATR">--</strong>
-                        </div>
-                        <div class="stat-card">
-                            <span>EMA 20</span>
-                            <strong id="analyticsEMA">--</strong>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <h2>Analysis Information</h2>
-                        <p class="muted">
-                            Indicators are mathematical calculations based on historical
-                            market data. They are educational tools, not predictions.
-                        </p>
-                    </div>
-                </section>
-
-                <!-- COMMUNITY CHAT -->
-                <section class="page" id="page-chat">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Community Chat</h1>
-                            <p>Discuss markets with other RITEIL users</p>
-                        </div>
-                        <span class="live-label">● LIVE CHAT</span>
-                    </div>
-
-                    <div class="chat-layout panel">
-                        <div class="chat-topbar">
-                            <div>
-                                <strong>General Discussion</strong>
-                                <small>RITEIL Community</small>
-                            </div>
-                            <span id="chatConnectionStatus">Connecting...</span>
-                        </div>
-
-                        <div id="chatMessages" class="chat-messages">
-                            <div class="chat-placeholder">
-                                <h3>Welcome to RITEIL Community</h3>
-                                <p>Messages will appear here.</p>
-                            </div>
-                        </div>
-
-                        <div id="chatNotice" class="chat-notice"></div>
-
-                        <form id="chatForm" class="chat-form">
-                            <input
-                                id="chatInput"
-                                type="text"
-                                maxlength="1000"
-                                placeholder="Write a message..."
-                                autocomplete="off"
-                                required
-                            >
-                            <button id="chatSendButton" type="submit">Send</button>
-                        </form>
-
-                        <small class="chat-rules">
-                            Be respectful. Do not share passwords, private information,
-                            or misleading financial claims.
-                        </small>
-                    </div>
-                </section>
-
-                <!-- WATCHLIST -->
-                <section class="page" id="page-watchlist">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Watchlist</h1>
-                            <p>Your saved market pairs</p>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Price</th>
-                                        <th>24H Change</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="watchlistTable">
-                                    <tr><td colspan="4">Your watchlist is empty.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- PROFILE -->
-                <section class="page" id="page-profile">
-                    <div class="page-heading">
-                        <div>
-                            <h1>Profile & Settings</h1>
-                            <p>Manage your RITEIL account</p>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <h2>Account</h2>
-                        <div class="info-row">
-                            <span>Email</span>
-                            <strong id="profileEmail">--</strong>
-                        </div>
-                        <div class="info-row">
-                            <span>Authentication</span>
-                            <strong>Google</strong>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <h2>Appearance</h2>
-                        <div class="settings-row">
-                            <label for="themeSelect">Theme</label>
-                            <select id="themeSelect">
-                                <option value="dark">Dark</option>
-                                <option value="midnight">Midnight</option>
-                                <option value="light">Light</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="panel">
-                        <h2>Data</h2>
-                        <p class="muted">Your chart drawings and settings are saved to your account.</p>
-                        <span id="saveStatus">Cloud sync ready</span>
-                    </div>
-                </section>
-
-            </main>
-        </div>
+      <p id="authMessage" class="message"></p>
+      <p class="auth-footnote">Информационная платформа. Не является брокером.</p>
     </div>
+  </section>
 
-    <script src="script.js?v=8.0"></script>
+  <!-- APPLICATION -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-mark small">R</div>
+        <div class="brand-name">RITEIL <span>TRADING</span></div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="connection">
+          <span id="connectionDot" class="status-dot"></span>
+          <span id="connectionStatus">Подключение...</span>
+        </div>
+        <span id="userEmail" class="user-email"></span>
+        <button id="logoutButton" class="outline-button">Выйти</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="sidebar-label">WORKSPACE</div>
+
+        <button class="nav-item active" data-page="dashboard">
+          <span>▦</span> Обзор
+        </button>
+        <button class="nav-item" data-page="charts">
+          <span>⌁</span> Графики
+        </button>
+        <button class="nav-item" data-page="scanner">
+          <span>⌕</span> Сканер рынка
+        </button>
+        <button class="nav-item" data-page="watchlist">
+          <span>☆</span> Избранное
+        </button>
+        <button class="nav-item" data-page="analytics">
+          <span>◫</span> Аналитика
+        </button>
+        <button class="nav-item" data-page="chat">
+          <span>◎</span> Сообщество
+        </button>
+
+        <div class="sidebar-bottom">
+          <div class="sidebar-label">ACCOUNT</div>
+          <button class="nav-item" data-page="profile">
+            <span>⚙</span> Профиль
+          </button>
+          <div class="sidebar-version">RITEIL V9.0</div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <!-- DASHBOARD -->
+        <section id="page-dashboard" class="page active">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">MARKET OVERVIEW</p>
+              <h1>Обзор рынка</h1>
+              <p class="muted">Основные показатели криптовалютного рынка.</p>
+            </div>
+            <button id="refreshMarket" class="primary-button">↻ Обновить</button>
+          </div>
+
+          <div class="stats-grid">
+            <article class="stat-card">
+              <span class="stat-label">Bitcoin</span>
+              <strong id="dashBTC" class="stat-value">Загрузка...</strong>
+              <span id="dashBTCChange" class="stat-change">—</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Ethereum</span>
+              <strong id="dashETH" class="stat-value">Загрузка...</strong>
+              <span id="dashETHChange" class="stat-change">—</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">BNB</span>
+              <strong id="dashBNB" class="stat-value">Загрузка...</strong>
+              <span id="dashBNBChange" class="stat-change">—</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Solana</span>
+              <strong id="dashSOL" class="stat-value">Загрузка...</strong>
+              <span id="dashSOLChange" class="stat-change">—</span>
+            </article>
+          </div>
+
+          <div class="content-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Рынок</h2>
+                  <p class="muted">Изменение за 24 часа</p>
+                </div>
+                <span class="live-label"><i></i> LIVE DATA</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Актив</th>
+                      <th>Цена</th>
+                      <th>Изменение</th>
+                      <th>Объём 24ч</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashboardMarkets">
+                    <tr><td colspan="4" class="empty-cell">Загрузка данных...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Активность</h2>
+                  <p class="muted">Состояние терминала</p>
+                </div>
+              </div>
+              <div id="dashboardActivity" class="activity-list">
+                <div class="activity-item">Ожидание загрузки рынка...</div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- CHARTS -->
+        <section id="page-charts" class="page">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">PRICE ACTION</p>
+              <h1>Графики</h1>
+              <p class="muted">Интерактивный график рыночных данных.</p>
+            </div>
+            <div class="chart-asset">
+              <strong id="assetName">Bitcoin</strong>
+              <span id="assetSymbol">BTCUSDT</span>
+            </div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="chart-toolbar">
+              <div class="timeframes">
+                <button class="timeframe active" data-timeframe="1h">1ч</button>
+                <button class="timeframe" data-timeframe="4h">4ч</button>
+                <button class="timeframe" data-timeframe="1d">1Д</button>
+                <button class="timeframe" data-timeframe="1w">1Н</button>
+              </div>
+
+              <div class="chart-tools">
+                <button id="smaButton" class="tool-button">SMA</button>
+                <button id="emaButton" class="tool-button">EMA</button>
+                <button id="bbButton" class="tool-button">BB</button>
+                <button id="volumeButton" class="tool-button active">Объём</button>
+              </div>
+            </div>
+
+            <div class="chart-price-row">
+              <strong id="currentPrice">—</strong>
+              <span id="priceChange">—</span>
+            </div>
+
+            <div id="chart" class="chart-container"></div>
+            <div id="chartStatus" class="chart-status">Загрузка графика...</div>
+            <div id="chartError" class="error-text"></div>
+
+            <div class="chart-details">
+              <div><span>Открытие</span><strong id="openPrice">—</strong></div>
+              <div><span>Максимум</span><strong id="highPrice">—</strong></div>
+              <div><span>Минимум</span><strong id="lowPrice">—</strong></div>
+              <div><span>Объём</span><strong id="volume">—</strong></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Инструменты графика</h2>
+                <p class="muted">Выбери инструмент для отображения.</p>
+              </div>
+            </div>
+            <div class="drawing-tools">
+              <button class="tool-button" data-drawing="cursor">Курсор</button>
+              <button class="tool-button" data-drawing="horizontal">Горизонтальная линия</button>
+              <button class="tool-button" data-drawing="trend">Линия тренда</button>
+              <button id="clearButton" class="tool-button danger">Очистить</button>
+            </div>
+            <p id="drawingHint" class="muted small-text">
+              Инструменты рисования доступны в режиме просмотра.
+            </p>
+          </div>
+        </section>
+
+        <!-- SCANNER -->
+        <section id="page-scanner" class="page">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">MARKET SCANNER</p>
+              <h1>Сканер рынка</h1>
+              <p class="muted">Сортировка активов по изменению цены за 24 часа.</p>
+            </div>
+            <button id="refreshScanner" class="primary-button">↻ Обновить</button>
+          </div>
+
+          <div class="panel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Актив</th>
+                    <th>Последняя цена</th>
+                    <th>Изменение 24ч</th>
+                    <th>Максимум</th>
+                    <th>Минимум</th>
+                    <th>Объём</th>
+                  </tr>
+                </thead>
+                <tbody id="scannerTable">
+                  <tr><td colspan="6" class="empty-cell">Загрузка сканера...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- WATCHLIST -->
+        <section id="page-watchlist" class="page">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">YOUR ASSETS</p>
+              <h1>Избранное</h1>
+              <p class="muted">Список активов, которые ты отслеживаешь.</p>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="watchlist-add">
+              <input id="marketSearch" type="text" placeholder="Например, BTCUSDT">
+              <button id="addWatchlistButton" class="primary-button">Добавить</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Символ</th>
+                    <th>Цена</th>
+                    <th>Изменение 24ч</th>
+                    <th>Действие</th>
+                  </tr>
+                </thead>
+                <tbody id="watchlistTable">
+                  <tr><td colspan="4" class="empty-cell">Список пуст.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ANALYTICS -->
+        <section id="page-analytics" class="page">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">TECHNICAL ANALYSIS</p>
+              <h1>Аналитика</h1>
+              <p class="muted">Расчёт технических индикаторов по историческим данным.</p>
+            </div>
+          </div>
+
+          <div class="stats-grid analytics-grid">
+            <article class="stat-card">
+              <span class="stat-label">RSI (14)</span>
+              <strong id="analyticsRSI" class="stat-value">—</strong>
+              <span class="muted">Индекс относительной силы</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">ATR (14)</span>
+              <strong id="analyticsATR" class="stat-value">—</strong>
+              <span class="muted">Средний истинный диапазон</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">MACD</span>
+              <strong id="analyticsMACD" class="stat-value">—</strong>
+              <span class="muted">Схождение и расхождение средних</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">EMA (20)</span>
+              <strong id="analyticsEMA" class="stat-value">—</strong>
+              <span class="muted">Экспоненциальная средняя</span>
+            </article>
+          </div>
+
+          <div class="panel">
+            <h2>Что означают индикаторы?</h2>
+            <div class="explain-grid">
+              <div><strong>RSI</strong><p>Оценивает скорость и величину недавних изменений цены.</p></div>
+              <div><strong>ATR</strong><p>Показывает историческую волатильность актива.</p></div>
+              <div><strong>MACD</strong><p>Сравнивает экспоненциальные скользящие средние.</p></div>
+              <div><strong>EMA</strong><p>Скользящая средняя с большим весом последних цен.</p></div>
+            </div>
+            <p class="muted small-text">Индикаторы являются учебными инструментами и не гарантируют будущие движения цены.</p>
+          </div>
+        </section>
+
+        <!-- CHAT -->
+        <section id="page-chat" class="page">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">COMMUNITY</p>
+              <h1>Сообщество</h1>
+              <p class="muted">Общение пользователей RITEIL TRADING.</p>
+            </div>
+            <span id="chatConnectionStatus" class="live-label">Проверка...</span>
+          </div>
+
+          <div class="panel chat-panel">
+            <div id="chatNotice" class="message"></div>
+            <div id="chatMessages" class="chat-messages">
+              <div class="empty-cell">Загрузка сообщений...</div>
+            </div>
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" type="text" maxlength="500"
+                     placeholder="Напиши сообщение..." autocomplete="off">
+              <button id="chatSendButton" class="primary-button" type="submit">Отправить</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- PROFILE -->
+        <section id="page-profile" class="page">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">ACCOUNT SETTINGS</p>
+              <h1>Профиль</h1>
+              <p class="muted">Настройки твоего аккаунта.</p>
+            </div>
+          </div>
+
+          <div class="panel profile-panel">
+            <div class="profile-avatar">R</div>
+            <div>
+              <span class="muted">Аккаунт</span>
+              <strong id="profileEmail">—</strong>
+            </div>
+            <div class="setting-row">
+              <label for="themeSelect">Тема интерфейса</label>
+              <select id="themeSelect">
+                <option value="dark">Тёмная</option>
+                <option value="light">Светлая</option>
+              </select>
+            </div>
+            <button id="saveSettingsButton" class="primary-button">Сохранить настройки</button>
+            <p id="saveStatus" class="message"></p>
+          </div>
+        </section>
+
+        <footer class="footer">
+          RITEIL TRADING © 2026 · Market data provided by Binance public API
+        </footer>
+      </main>
+    </div>
+  </div>
 </body>
 </html>
