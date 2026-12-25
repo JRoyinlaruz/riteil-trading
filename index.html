@@ -3,25 +3,70 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RITEIL TRADING V3.1</title>
+    <title>RITEIL TRADING</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
+
+<!-- ЭКРАН АВТОРИЗАЦИИ -->
+<section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+        <div class="auth-logo">R</div>
+        <h1>RITEIL <span>TRADING</span></h1>
+        <p class="auth-subtitle">Market Intelligence Terminal</p>
+
+        <div class="auth-divider"></div>
+
+        <h2>Добро пожаловать</h2>
+        <p class="auth-description">
+            Войдите через Google, чтобы открыть графики
+            и сохранять свои настройки.
+        </p>
+
+        <button id="googleLoginButton" class="google-button">
+            <span class="google-letter">G</span>
+            Продолжить с Google
+        </button>
+
+        <p id="authMessage" class="auth-message">
+            Без авторизации доступ к терминалу закрыт.
+        </p>
+
+        <div class="auth-footer">
+            RITEIL TRADING © 2026
+        </div>
+    </div>
+</section>
+
+<!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ -->
+<div id="appShell" hidden>
+
 <header class="topbar">
     <div class="brand">
         <span class="brand-icon">R</span>
         <span>RITEIL <b>TRADING</b></span>
     </div>
-    <div class="market-status"><span class="status-dot"></span> MARKET DATA</div>
-    <div class="top-right">V3.1</div>
+
+    <div class="market-status">
+        <span class="status-dot"></span> MARKET DATA
+    </div>
+
+    <div class="user-area">
+        <span id="userEmail">Пользователь</span>
+        <button id="logoutButton" class="logout-button">Выйти</button>
+    </div>
 </header>
 
 <div class="layout">
     <aside class="sidebar">
         <h3>MARKETS</h3>
         <div id="coinList"></div>
-        <div class="sidebar-note"><span class="status-dot"></span> Educational market data</div>
+        <div class="sidebar-note">
+            <span class="status-dot"></span>
+            Educational market data
+        </div>
     </aside>
 
     <main class="main">
@@ -30,6 +75,7 @@
                 <div class="asset-name" id="assetName">Bitcoin / USDT</div>
                 <div class="asset-symbol" id="assetSymbol">BTCUSDT</div>
             </div>
+
             <div class="price-block">
                 <div id="currentPrice" class="current-price">Loading...</div>
                 <div id="priceChange" class="price-change">--</div>
@@ -45,7 +91,10 @@
                 <button data-interval="4h">4H</button>
                 <button data-interval="1d">1D</button>
             </div>
-            <button id="smaButton" class="indicator-button">SMA 20 <span id="smaState">OFF</span></button>
+
+            <button id="smaButton" class="indicator-button">
+                SMA 20 <span id="smaState">OFF</span>
+            </button>
         </section>
 
         <section class="drawing-toolbar">
@@ -59,22 +108,37 @@
             <button id="clearButton" class="tool-button danger">Clear</button>
         </section>
 
-        <div id="drawingHint" class="drawing-hint">Выбери инструмент рисования.</div>
+        <div id="drawingHint" class="drawing-hint">
+            Выбери инструмент рисования.
+        </div>
 
         <section class="chart-panel">
             <div class="chart-title">
                 <span>PRICE CHART</span>
                 <span id="chartStatus">Connecting...</span>
             </div>
+
             <div id="chart"></div>
             <div id="chartError" class="chart-error"></div>
         </section>
 
         <section class="market-info">
-            <div class="info-card"><span>OPEN</span><strong id="openPrice">--</strong></div>
-            <div class="info-card"><span>HIGH</span><strong id="highPrice">--</strong></div>
-            <div class="info-card"><span>LOW</span><strong id="lowPrice">--</strong></div>
-            <div class="info-card"><span>VOLUME</span><strong id="volume">--</strong></div>
+            <div class="info-card">
+                <span>OPEN</span>
+                <strong id="openPrice">--</strong>
+            </div>
+            <div class="info-card">
+                <span>HIGH</span>
+                <strong id="highPrice">--</strong>
+            </div>
+            <div class="info-card">
+                <span>LOW</span>
+                <strong id="lowPrice">--</strong>
+            </div>
+            <div class="info-card">
+                <span>VOLUME</span>
+                <strong id="volume">--</strong>
+            </div>
         </section>
 
         <footer>
@@ -83,6 +147,8 @@
         </footer>
     </main>
 </div>
+</div>
+
 <script src="script.js"></script>
 </body>
 </html>
