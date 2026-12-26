@@ -5,14 +5,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#080e18">
+    <meta name="description" content="RITEIL TRADING — аналитическая панель рыночных данных и графиков.">
+    <meta name="robots" content="index, follow">
 
-    <title>RITEIL TRADING — BETA 10.0</title>
+    <title>RITEIL TRADING — Professional Terminal 11.0</title>
 
-    <link rel="stylesheet" href="./style.css?v=10.0">
+    <link rel="stylesheet" href="./style.css?v=11.0">
 
-    <!-- Libraries -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+    <!-- External libraries -->
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script defer src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+    <script defer src="./script.js?v=11.0"></script>
 </head>
 
 <body>
@@ -29,16 +32,16 @@
         <div class="auth-divider"></div>
 
         <h2>Добро пожаловать</h2>
-        <p class="muted">Войдите, чтобы открыть торговую панель.</p>
+        <p class="muted">Войдите, чтобы открыть аналитическую панель.</p>
 
         <button id="googleLoginButton" class="google-button" type="button">
             <span class="google-icon">G</span>
             Войти через Google
         </button>
 
-        <div id="authMessage" class="auth-message"></div>
+        <div id="authMessage" class="auth-message" role="status" aria-live="polite"></div>
 
-        <p class="auth-footer">RITEIL TRADING BETA 10.0</p>
+        <p class="auth-footer">RITEIL TRADING · VERSION 11.0</p>
     </div>
 </section>
 
@@ -50,7 +53,6 @@
     <!-- SIDEBAR -->
 
     <aside class="sidebar">
-
         <div class="sidebar-brand">
             <div class="brand-logo small">R</div>
             <div>
@@ -61,7 +63,7 @@
 
         <div class="sidebar-section-label">WORKSPACE</div>
 
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="Основная навигация">
             <button class="nav-item active" data-page="dashboard" type="button">
                 <span>▦</span> Обзор
             </button>
@@ -89,7 +91,7 @@
 
         <div class="sidebar-section-label">COMMUNITY</div>
 
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="Сообщество">
             <button class="nav-item" data-page="chat" type="button">
                 <span>☷</span> Чат
             </button>
@@ -135,7 +137,7 @@
 
                 <span id="saveStatus" class="save-status">Готово</span>
 
-                <button id="refreshButton" class="icon-button" type="button" title="Обновить">
+                <button id="refreshButton" class="icon-button" type="button" title="Обновить" aria-label="Обновить данные">
                     ↻
                 </button>
             </div>
@@ -145,7 +147,6 @@
         <!-- DASHBOARD -->
 
         <section id="page-dashboard" class="page active">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">MARKET OVERVIEW</span>
@@ -157,7 +158,6 @@
             </div>
 
             <div class="stats-grid">
-
                 <article class="stat-card">
                     <span class="stat-label">BTC / USDT</span>
                     <strong id="btcPrice" class="stat-value">Загрузка...</strong>
@@ -173,19 +173,17 @@
                 <article class="stat-card">
                     <span class="stat-label">24H VOLUME</span>
                     <strong id="marketVolume" class="stat-value">--</strong>
-                    <span class="stat-description">Объём рынка</span>
+                    <span class="stat-description">Объём BTC / USDT</span>
                 </article>
 
                 <article class="stat-card">
                     <span class="stat-label">MARKET STATUS</span>
                     <strong id="marketStatus" class="stat-value">LIVE</strong>
-                    <span class="stat-description">Данные рынка</span>
+                    <span class="stat-description">Публичные рыночные данные</span>
                 </article>
-
             </div>
 
             <div class="content-grid dashboard-grid">
-
                 <article class="panel chart-panel">
                     <div class="panel-header">
                         <div>
@@ -213,7 +211,6 @@
                         <div class="empty-state">Загрузка списка...</div>
                     </div>
                 </article>
-
             </div>
 
             <article class="panel">
@@ -242,26 +239,22 @@
                     </table>
                 </div>
             </article>
-
         </section>
 
 
         <!-- CHARTS -->
 
         <section id="page-charts" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">TECHNICAL ANALYSIS</span>
                     <h1>Графики</h1>
-                    <p class="muted">Графический анализ рыночных данных.</p>
+                    <p class="muted">Графический анализ исторических рыночных данных.</p>
                 </div>
             </div>
 
             <article class="panel">
-
                 <div class="chart-toolbar">
-
                     <div class="chart-symbol">
                         <label for="chartSymbol">Инструмент</label>
                         <select id="chartSymbol">
@@ -282,7 +275,6 @@
                         <button class="interval-button" data-interval="4h" type="button">4H</button>
                         <button class="interval-button" data-interval="1d" type="button">1D</button>
                     </div>
-
                 </div>
 
                 <div class="chart-info">
@@ -297,34 +289,29 @@
                     <label><input type="checkbox" id="emaToggle"> EMA</label>
                     <label><input type="checkbox" id="bollingerToggle"> Bollinger Bands</label>
                 </div>
-
             </article>
 
             <div class="content-grid">
-
                 <article class="panel">
                     <div class="panel-header">
-                        <h2>RSI</h2>
+                        <h2>RSI (14)</h2>
                     </div>
                     <div id="rsiChart" class="indicator-chart"></div>
                 </article>
 
                 <article class="panel">
                     <div class="panel-header">
-                        <h2>MACD</h2>
+                        <h2>MACD (12, 26, 9)</h2>
                     </div>
                     <div id="macdChart" class="indicator-chart"></div>
                 </article>
-
             </div>
-
         </section>
 
 
         <!-- SCANNER -->
 
         <section id="page-scanner" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">MARKET SCANNER</span>
@@ -357,14 +344,12 @@
                     </table>
                 </div>
             </article>
-
         </section>
 
 
         <!-- WATCHLIST -->
 
         <section id="page-watchlist" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">PERSONAL TRACKER</span>
@@ -393,19 +378,17 @@
                     <div class="empty-state">Список пока пуст.</div>
                 </div>
             </article>
-
         </section>
 
 
         <!-- ORDER BOOK -->
 
         <section id="page-orderbook" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">MARKET DEPTH</span>
                     <h1>Стакан</h1>
-                    <p class="muted">Информация о заявках на покупку и продажу.</p>
+                    <p class="muted">Публичные данные о заявках на покупку и продажу.</p>
                 </div>
 
                 <select id="orderbookSymbol">
@@ -418,7 +401,6 @@
 
             <article class="panel">
                 <div class="orderbook-grid">
-
                     <div>
                         <h3 class="positive-text">Покупка</h3>
                         <div class="table-wrapper">
@@ -454,17 +436,14 @@
                             </table>
                         </div>
                     </div>
-
                 </div>
             </article>
-
         </section>
 
 
         <!-- MARKET -->
 
         <section id="page-market" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">GLOBAL MARKET</span>
@@ -492,14 +471,12 @@
                     </table>
                 </div>
             </article>
-
         </section>
 
 
         <!-- CHAT -->
 
         <section id="page-chat" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">COMMUNITY</span>
@@ -509,7 +486,6 @@
             </div>
 
             <article class="panel chat-panel">
-
                 <div class="chat-header">
                     <span class="status-dot"></span>
                     <strong>Общий чат</strong>
@@ -527,21 +503,19 @@
                         placeholder="Введите сообщение..."
                         maxlength="1000"
                         autocomplete="off"
+                        required
                     >
                     <button id="sendChatButton" class="primary-button" type="submit">
                         Отправить
                     </button>
                 </form>
-
             </article>
-
         </section>
 
 
         <!-- SETTINGS -->
 
         <section id="page-settings" class="page">
-
             <div class="page-heading">
                 <div>
                     <span class="eyebrow">APPLICATION CONFIGURATION</span>
@@ -551,7 +525,6 @@
             </div>
 
             <article class="panel settings-panel">
-
                 <h2>Профиль</h2>
 
                 <div class="setting-row">
@@ -595,24 +568,17 @@
                 <button id="logoutButton" class="danger-button" type="button">
                     Выйти из аккаунта
                 </button>
-
             </article>
-
         </section>
 
+
         <footer class="app-footer">
-            <span>RITEIL TRADING BETA 10.0</span>
+            <span>RITEIL TRADING · VERSION 11.0</span>
             <span>Market data terminal · Educational use</span>
         </footer>
 
     </main>
-
 </div>
-
-
-<!-- APPLICATION SCRIPT -->
-
-<script src="./script.js?v=10.0"></script>
 
 </body>
 </html>
